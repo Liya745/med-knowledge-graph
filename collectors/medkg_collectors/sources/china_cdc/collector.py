@@ -1,187 +1,180 @@
-"""中国疾控中心慢性非传染性疾病栏目原始 HTML 采集。"""
-
-import http.client
+"""自动遍历中国疾控中心公开医学科普导航和原件。"""
 import re
-import time
 from collections import deque
-from datetime import datetime, timezone
+from html import unescape
 from html.parser import HTMLParser
-from urllib.parse import urljoin
-from urllib.request import HTTPRedirectHandler, Request, build_opener
+from pathlib import PurePosixPath
+from urllib.parse import urljoin, urlsplit
+
+from medkg_collectors.common.assets import Asset, DiscoveryError
+from medkg_collectors.common.transport import ERRORS, Links
+
+HOSTS = {"www.chinacdc.cn"}
+HOME = "https://www.chinacdc.cn/"
+ROOT = HOME + "jkkp/"
+COLUMN = re.compile(r"/jkkp/(?:[a-z0-9_-]+/)*(?:index(?:_\d+)?\.html?)?", re.I)
+ARTICLE = re.compile(r"(?:^|/)t\d{8}_\d+\.html?$", re.I)
+EDUCATION = re.compile(r"科普|健康[防提指]|防护提示|预防.{0,8}(?:知识|指南|提示)")
+EXCLUDE = re.compile(r"采购|招聘|招标|征集|获奖|评审")
+MEDIA = {"jpg": "JPEG", "jpeg": "JPEG", "png": "PNG", "gif": "GIF", "webp": "WEBP",
+         "mp4": "MP4", "mp3": "MP3", "pdf": "PDF", "docx": "DOCX", "xlsx": "XLSX", "ods": "ODS"}
 
 
-CODE = "china_cdc_health"
-BASE = "https://www.chinacdc.cn/jkkp/mxfcrb/"
-COLUMNS = tuple(BASE + code + "/" for code in ("fpdx", "xxg", "zlaz"))
-ARTICLE = re.compile(r"\d{6}/t\d{8}_\d+\.html?")
-PAGE = re.compile(r"index_\d+\.html")
-MAX_BYTES = 8 * 1024 * 1024
-FETCH_ERRORS = (OSError, http.client.HTTPException, ValueError, LookupError)
+def absolute(base, href):
+    url = urljoin(base, unescape(href.strip())).split("#", 1)[0]
+    parts = urlsplit(url)
+    if parts.scheme == "https" and parts.netloc in HOSTS and not parts.query:
+        return url
+    return ""
 
 
-class PageParser(HTMLParser):
-    """只在栏目文章列表里发现原件；详情页使用 h5 正标题。"""
+def index_url(url):
+    return url + "index.html" if url.endswith("/") else url
 
-    def __init__(self, url):
+
+class Page(HTMLParser):
+    def __init__(self, response):
         super().__init__()
-        self.url = url
-        self.column = urljoin(url, "./")
-        self.body_depth = 0
+        self.url = response.url
+        self.navigation = {}
+        self.assets = {}
+        self.title = []
+        self.in_title = False
+        self.content_depth = 0
+        self.attachment_depth = 0
         self.hidden = False
         self.has_content = False
-        self.list_found = False
-        self.list_depth = 0
-        self.item_matched = False
-        self.unrecognized_item = False
-        self.articles = {}
-        self.pages = {}
-        self.in_heading = False
-        self.heading = []
+        self.feed(response.data.decode("utf-8-sig"))
+        self.close()
+
+    def add_link(self, href, name=""):
+        url = absolute(self.url, href)
+        if url:
+            self.navigation.setdefault(url, name)
+
+    def add_asset(self, href):
+        url = absolute(self.url, href)
+        suffix = PurePosixPath(urlsplit(url).path).suffix.lower().lstrip(".")
+        if url and suffix in MEDIA:
+            self.assets.setdefault(url, MEDIA[suffix])
+            self.has_content = True
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
-        if tag == "div" and (self.body_depth or attrs.get("id") == "articleCon"):
-            self.body_depth += 1
-        if self.body_depth and tag in ("style", "script"):
+        if tag in ("script", "style"):
             self.hidden = True
-        if self.body_depth and tag in ("img", "video", "source") and attrs.get("src"):
-            self.has_content = True
-        if tag == "ul":
-            if self.list_depth or "xw_list" in (attrs.get("class") or "").split():
-                self.list_depth += 1
-                self.list_found = True
-        if tag == "li" and self.list_depth:
-            self.item_matched = False
-        if tag == "h5" and not self.heading:
-            self.in_heading = True
+        if tag == "div":
+            if self.content_depth or attrs.get("id") == "articleCon":
+                self.content_depth += 1
+            classes = (attrs.get("class") or "").lower().split()
+            if self.attachment_depth or any("attach" in c or c in ("fj", "fjbox") for c in classes):
+                self.attachment_depth += 1
+        if tag in ("h1", "h5") and not self.title:
+            self.in_title = True
         if tag == "a" and attrs.get("href"):
-            url = urljoin(self.url, attrs["href"]).split("#", 1)[0]
-            path = url.removeprefix(self.column)
-            if self.list_depth and ARTICLE.fullmatch(path):
-                self.articles[url] = None
-                self.item_matched = True
-            if PAGE.fullmatch(path):
-                self.pages[url] = None
+            self.add_link(attrs["href"], attrs.get("title") or "")
+            if self.content_depth or self.attachment_depth:
+                self.add_asset(attrs["href"])
+        if self.content_depth and tag in ("img", "video", "source", "audio"):
+            for key in ("src", "data-src", "poster"):
+                if attrs.get(key):
+                    self.add_asset(attrs[key])
 
     def handle_endtag(self, tag):
-        if tag == "div" and self.body_depth:
-            self.body_depth -= 1
+        if tag == "div":
+            self.content_depth = max(0, self.content_depth - 1)
+            self.attachment_depth = max(0, self.attachment_depth - 1)
         if tag in ("script", "style"):
             self.hidden = False
-        if tag == "li" and self.list_depth and not self.item_matched:
-            self.unrecognized_item = True
-        if tag == "ul" and self.list_depth:
-            self.list_depth -= 1
-        if tag == "h5":
-            self.in_heading = False
+        if tag in ("h1", "h5"):
+            self.in_title = False
 
-    def handle_data(self, data):
-        if self.body_depth and not self.hidden and data.strip():
+    def handle_data(self, text):
+        if self.hidden:
+            if "document.write" in text or "location.replace" in text:
+                pattern = r"""(?:href\s*=|location\.replace\(\s*)["']([^"']+)["']"""
+                for href in re.findall(pattern, text):
+                    self.add_link(href)
+            return
+        if self.content_depth and text.strip():
             self.has_content = True
-        if self.in_heading:
-            self.heading.append(data)
+        if self.in_title:
+            self.title.append(text)
 
 
-class NoRedirect(HTTPRedirectHandler):
-    # 重定向到其他页面时交回错误，避免将登录页或站外页面当作原件。
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
-
-
-def fetch(url):
-    request = Request(url, headers={"User-Agent": "medkg-collector/1.0", "Accept": "text/html"})
-    with build_opener(NoRedirect()).open(request, timeout=20) as response:
-        if response.status != 200 or response.headers.get_content_type() != "text/html":
-            raise ValueError(f"预期完整 HTML，实际为 HTTP {response.status} / {response.headers.get_content_type()}")
-        body = response.read(MAX_BYTES + 1)
-        if len(body) > MAX_BYTES:
-            raise ValueError("单页超过 8 MiB")
-        length = response.headers.get("Content-Length")
-        if length and len(body) != int(length):
-            raise ValueError("响应字节数与 Content-Length 不一致")
-        parser = PageParser(url)
-        parser.feed(body.decode(response.headers.get_content_charset() or "utf-8-sig"))
-        parser.close()
-        return parser, body, response.headers["Content-Type"]
-
-
-def validate_task(task):
-    if not isinstance(task, dict):
-        raise ValueError("任务必须是 JSON 对象")
-    if type(task.get("contract_version")) is not int or task["contract_version"] != 1:
-        raise ValueError("仅支持 contract_version 1")
-    entry = task.get("entry_url")
-    if task.get("collector_code") != CODE or not isinstance(entry, str) or entry.removesuffix("index.html") not in COLUMNS:
-        raise ValueError("采集器标识或栏目入口不匹配")
-    for name in ("entry_id", "batch_id"):
-        if type(task.get(name)) is not int or task[name] < 1:
-            raise ValueError(f"{name} 必须为正整数")
-    options = task.get("options", {})
-    if not isinstance(options, dict) or options.keys() - {"max_items"}:
-        raise ValueError("options 仅支持 max_items")
-    limit = options.get("max_items")
-    if "max_items" in options and (type(limit) is not int or limit < 1):
-        raise ValueError("max_items 必须为正整数")
-    return limit
-
-
-def collect(task, emit):
-    """emit(event, bytes_or_none) 同步交付；交付通道异常须向调用方传播。"""
-    batch = task.get("batch_id") if isinstance(task, dict) else None
-    fetched = failed = 0
-    reason = None
-    limit = None
+def scopes(client):
+    # 首页为科普栏目入口，也可能直接推荐分发在其他栏目的科普文章。
+    yield "官网公开科普推荐", HOME
     try:
-        limit = validate_task(task)
-    except ValueError as exc:
-        reason = str(exc)
+        links = Links(client.get(ROOT + "index.html")).links
+        children = {index_url(url): name for href, name in links
+                    if name and (url := absolute(ROOT, href)) and
+                    re.fullmatch(r"/jkkp/[^/]+/", urlsplit(url).path)}
+        if not children:
+            raise ValueError("健康科普首页未识别到一级栏目")
+        yield "健康科普首页", ROOT + "index.html"
+        for url, name in children.items():
+            yield name, url
+    except ERRORS as exc:
+        yield DiscoveryError(ROOT, str(exc))
 
-    pages = deque()
-    if reason is None:
-        pages.append(urljoin(task["entry_url"], "index.html"))
-    seen_pages = set(pages)
-    seen_articles = set()
-    while pages and reason is None:
-        url = pages.popleft()
+
+def article_assets(url, client, label=""):
+    try:
+        response = client.get(url)
+        page = Page(response)
+        title = "".join(page.title).strip()
+        if not title or not page.has_content:
+            raise ValueError("未识别文章标题或正文")
+    except ERRORS as exc:
+        yield DiscoveryError(url, str(exc), stage="download_or_validation")
+        return
+    yield Asset(url, "HTML", title=title, response=response)
+    for file_url, fmt in page.assets.items():
+        yield Asset(file_url, fmt, title=title + " · " + PurePosixPath(urlsplit(file_url).path).name,
+                    parent_url=url)
+
+
+def plan(entry, client):
+    if entry == HOME:
+        urls = (url for url, title in Links(client.get(entry)).links
+                if absolute(entry, url) and ARTICLE.search(urlsplit(url).path)
+                and not url.startswith(ROOT) and EDUCATION.search(title) and not EXCLUDE.search(title))
+        for url in dict.fromkeys(urls):
+            yield from article_assets(url, client)
+        return
+
+    prefix = urljoin(entry, "./")
+    queue = deque([entry])
+    scanned = {entry}
+    articles = set()
+    while queue:
+        listing = queue.popleft()
         try:
-            listing, _, _ = fetch(url)
-            if not listing.list_found or listing.unrecognized_item:
-                raise ValueError("未识别栏目文章列表或文章链接")
-        except FETCH_ERRORS as exc:
-            reason = f"栏目遍历失败 {url}：{exc}"
-            break
-        for article in listing.articles:
-            if article in seen_articles:
+            response = client.get(listing)
+            page = Page(response)
+        except ERRORS as exc:
+            yield DiscoveryError(listing, str(exc))
+            continue
+        recognized = False
+        for url in page.navigation:
+            path = urlsplit(url).path
+            if not url.startswith(prefix):
                 continue
-            seen_articles.add(article)
-            event = dict(batch_id=batch, origin_url=article, request_method="GET", request_params={})
-            body = None
-            time.sleep(1)
-            try:
-                page, raw, content_type = fetch(article)
-                title = "".join(page.heading).strip()
-                if not title or not page.has_content:
-                    raise ValueError("未识别文章正标题或正文内容")
-                body = raw
-                event.update(event="item", title=title, raw_format="HTML", content_type=content_type,
-                             fetched_at=datetime.now(timezone.utc).isoformat())
-                fetched += 1
-            except FETCH_ERRORS as exc:
-                event.update(event="item_error", error=str(exc))
-                failed += 1
-            emit(event, body)
-            if len(seen_articles) == limit:
-                break
-        if len(seen_articles) == limit:
-            break
-        for link in listing.pages:
-            if link not in seen_pages:
-                pages.append(link)
-                seen_pages.add(link)
-        if pages:
-            time.sleep(1)
-
-    emit(dict(event="finished", batch_id=batch, traversal_completed=reason is None,
-              limit_reached=limit is not None and len(seen_articles) == limit,
-              fetched=fetched, failed=failed, error=reason), None)
-    return 0 if reason is None and failed == 0 else 1
+            if ARTICLE.search(path):
+                recognized = True
+                if url not in articles:
+                    articles.add(url)
+                    yield from article_assets(url, client)
+            elif COLUMN.fullmatch(path):
+                target = index_url(url)
+                if prefix == ROOT and urljoin(target, "./") != prefix:
+                    recognized = True
+                    continue
+                if target != listing:
+                    recognized = True
+                if target not in scanned:
+                    scanned.add(target)
+                    queue.append(target)
+        if not recognized and "xw_list" not in response.data.decode("utf-8-sig"):
+            yield DiscoveryError(listing, "未识别文章列表或子栏目")

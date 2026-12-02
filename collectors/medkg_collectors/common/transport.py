@@ -6,6 +6,7 @@ import ssl
 import time
 from dataclasses import dataclass
 from html.parser import HTMLParser
+from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qsl, urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, HTTPSHandler, Request, build_opener
 from zipfile import BadZipFile
@@ -60,6 +61,28 @@ class Client:
 
     def get(self, url):
         check_url(url, self.hosts)
+        for attempt in range(3):
+            try:
+                return self._get(url)
+            except HTTPError as exc:
+                retry_after = exc.headers.get("Retry-After", "")
+                if attempt == 2 or exc.code not in (429, 500, 502, 503, 504):
+                    raise
+                if retry_after and (not retry_after.isdigit() or len(retry_after) > 2 or int(retry_after) > 30):
+                    raise
+                delay = int(retry_after) if retry_after else 2 ** (attempt + 1)
+                exc.close()
+            except (ConnectionError, TimeoutError, http.client.IncompleteRead) as exc:
+                if attempt == 2:
+                    raise
+                delay = 2 ** (attempt + 1)
+            except URLError as exc:
+                if attempt == 2 or not isinstance(exc.reason, (TimeoutError, ConnectionError)):
+                    raise
+                delay = 2 ** (attempt + 1)
+            time.sleep(delay)
+
+    def _get(self, url):
         time.sleep(max(0, self.last_request + 1 - time.monotonic()))
         self.last_request = time.monotonic()
         req = Request(url, headers={"User-Agent": "MedkgResearch/1.0 (academic medical knowledge graph)"})
@@ -71,8 +94,12 @@ class Client:
             if size is not None and int(size) > MAX_BYTES:
                 raise ValueError("单件超过 64 MiB")
             data = r.read(MAX_BYTES + 1)
-            if not data or len(data) > MAX_BYTES or (size and len(data) != int(size)):
-                raise ValueError("原件为空、超长或传输不完整")
+            if len(data) > MAX_BYTES:
+                raise ValueError("单件超过 64 MiB")
+            if size and len(data) != int(size):
+                raise http.client.IncompleteRead(data, int(size) - len(data))
+            if not data:
+                raise ValueError("原件响应为空")
             return Response(data, r.headers.get("Content-Type", ""), r.url, r.headers.get_filename())
 
 

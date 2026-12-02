@@ -2,6 +2,8 @@
 import json
 from urllib.parse import urlencode
 
+MEDICAL_CATEGORIES = ("糖尿病", "肥胖", "高血压", "传染病", "癌症", "疫苗")
+
 
 def members(category, client):
     if not isinstance(category, str) or not category.strip() or any(c in category for c in "|:#\r\n"):

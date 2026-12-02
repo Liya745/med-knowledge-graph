@@ -1,11 +1,12 @@
 from medkg_collectors.common.assets import Asset
 
-REPO = "https://github.com/RuiqingDing/OpenCMKG"
-RAW = "https://raw.githubusercontent.com/RuiqingDing/OpenCMKG/main/triples.txt"
-HOSTS = {"github.com", "raw.githubusercontent.com"}
+HOSTS = {"raw.githubusercontent.com"}
+BASE = "https://raw.githubusercontent.com/RuiqingDing/OpenCMKG/main/"
+SCOPES = (("OpenCMKG 医学知识三元组", BASE + "triples.txt"),
+          ("OpenCMKG 实体词典", BASE + "entities_dict.txt"),
+          ("OpenCMKG 实体对齐人工标注", BASE + "manual_annotation.csv"))
 
 
-def plan(entry, options, client):
-    if entry.rstrip("/") not in {REPO, RAW}:
-        raise ValueError("需要 OpenCMKG 仓库或 triples.txt 原件入口")
-    yield Asset(RAW, "TXT", "OpenCMKG 医学知识三元组", "triples.txt")
+def plan(entry, client):
+    filename = entry.rsplit("/", 1)[-1]
+    yield Asset(entry, filename.rsplit(".", 1)[-1].upper(), filename=filename)

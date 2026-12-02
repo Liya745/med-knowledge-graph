@@ -1,11 +1,8 @@
 from medkg_collectors.common.documents import attachments
-from medkg_collectors.common.transport import check_url
 
 HOSTS = {"wjw.fujian.gov.cn"}
+SCOPES = (("疾病及手术操作分类国家临床版", "https://wjw.fujian.gov.cn/xxgk/fgwj/zxwj/201904/t20190412_4848943.htm"),)
 
 
-def plan(entry, options, client):
-    parts = check_url(entry, HOSTS)
-    if not (parts.path.startswith("/xxgk/")):
-        raise ValueError("入口不属于已登记的发布栏目")
+def plan(entry, client):
     yield from attachments(entry, "XLSX", client)

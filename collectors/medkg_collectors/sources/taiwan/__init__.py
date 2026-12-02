@@ -5,9 +5,11 @@ from medkg_collectors.common.assets import Asset
 from medkg_collectors.common.transport import check_url
 
 HOSTS = {"data.gov.tw", "www.hpa.gov.tw", "info.nhi.gov.tw"}
+SCOPES = (("保健辟谣", "https://data.gov.tw/dataset/43338"),
+          ("糖尿病尿液蛋白质检查率", "https://data.gov.tw/dataset/39209"))
 
 
-def plan(entry, options, client):
+def plan(entry, client):
     match = re.fullmatch(r"https://data\.gov\.tw/dataset/(43338|39209)/?", entry)
     if not match:
         raise ValueError("需要已登记的保健辟谣或糖尿病检查率数据集入口")

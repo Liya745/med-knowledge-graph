@@ -6,7 +6,7 @@ from .assets import Asset
 from .transport import Links, check_url
 
 
-def attachments(entry, fmt, client):
+def attachments(entry, fmt, client, required=True):
     parts = check_url(entry, client.hosts)
     suffix = "." + fmt.lower()
     if parts.path.lower().endswith(suffix):
@@ -20,5 +20,5 @@ def attachments(entry, fmt, client):
             name = label if label.lower().endswith(suffix) else unquote(PurePosixPath(target.path).name)
             yield Asset(url, fmt, label, name)
             found = True
-    if not found:
+    if required and not found:
         raise ValueError(f"发布页未发现 {fmt} 附件")

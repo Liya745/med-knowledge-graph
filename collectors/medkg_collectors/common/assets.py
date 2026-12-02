@@ -1,4 +1,5 @@
 """原件元数据与格式校验；验证时始终保留下载的原始字节。"""
+import ast
 import csv
 import io
 import json
@@ -7,7 +8,14 @@ import zipfile
 from dataclasses import dataclass, field
 from xml.etree import ElementTree as ET
 
-from .transport import Links, MAX_BYTES
+from .transport import Links, MAX_BYTES, Response
+
+
+@dataclass
+class DiscoveryError:
+    url: str
+    reason: str
+    stage: str = "discovery"
 
 
 @dataclass
@@ -20,6 +28,9 @@ class Asset:
     records: int | None = None
     flagged_records: int = 0
     flagged_examples: list[int] = field(default_factory=list)
+    category: str = ""
+    parent_url: str = ""
+    response: Response | None = None
 
     def flag(self, number):
         self.flagged_records += 1
@@ -55,11 +66,29 @@ def validate(asset, response):
     data = response.data
     fmt = asset.fmt
     if fmt == "HTML":
-        page = Links(response)
-        heading = "".join(page.heading).strip()
-        if "text/html" not in response.content_type or not re.search(r"[\u3400-\u9fff]", heading) or not page.has_article_text:
-            raise ValueError("没有识别到中文专题标题或正文段落")
-        asset.title = heading
+        if "text/html" not in response.content_type:
+            raise ValueError("响应格式不是 HTML")
+        if asset.response is None:
+            page = Links(response)
+            heading = "".join(page.heading).strip()
+            if not re.search(r"[\u3400-\u9fff]", heading) or not page.has_article_text:
+                raise ValueError("没有识别到中文专题标题或正文段落")
+            asset.title = heading
+    elif fmt in {"JPEG", "PNG", "GIF", "WEBP"}:
+        # 疾控官网部分图片是 WebP 字节，URL 和 HTTP Content-Type 仍标为 PNG。
+        signatures = {"JPEG": b"\xff\xd8\xff", "PNG": b"\x89PNG\r\n\x1a\n", "GIF": b"GIF8"}
+        actual = next((kind for kind, prefix in signatures.items() if data.startswith(prefix)), None)
+        if data.startswith(b"RIFF") and data[8:12] == b"WEBP":
+            actual = "WEBP"
+        if actual is None:
+            raise ValueError("无法识别图片文件头")
+        asset.fmt = actual
+    elif fmt == "MP4":
+        if data[4:8] != b"ftyp":
+            raise ValueError("无法识别 MP4 文件头")
+    elif fmt == "MP3":
+        if not data.startswith(b"ID3") and not (data[:1] == b"\xff" and data[1:2] >= b"\xe0"):
+            raise ValueError("无法识别 MP3 文件头")
     elif fmt in {"DOCX", "XLSX", "ODS"}:
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
             names = archive.namelist()
@@ -115,6 +144,39 @@ def validate(asset, response):
             raise ValueError("CSV 缺少数据行")
         asset.records = count
     elif fmt == "TXT":
+        if asset.filename == "entities_dict.txt":
+            try:
+                tree = ast.parse(data.decode("utf-8-sig"), mode="eval")
+            except SyntaxError as exc:
+                raise ValueError("OpenCMKG 实体词典未能解析") from exc
+            # 上游用 Python 字面量表示词典，nan 是缺失值。仅在校验视图中转为 None。
+            for node in ast.walk(tree):
+                if isinstance(node, ast.List):
+                    node.elts = [ast.Constant(None) if isinstance(value, ast.Name) and value.id == "nan"
+                                 else value for value in node.elts]
+            groups = ast.literal_eval(tree)
+            if not isinstance(groups, dict) or not groups or any(
+                not isinstance(key, str) or not isinstance(values, list)
+                for key, values in groups.items()
+            ):
+                raise ValueError("OpenCMKG 实体词典格式无效")
+            asset.records = 0
+            for values in groups.values():
+                # 来源将症状别名放在子数组中，计数时按原始顺序展开。
+                stack = [iter(values)]
+                while stack:
+                    try:
+                        value = next(stack[-1])
+                    except StopIteration:
+                        stack.pop()
+                        continue
+                    if isinstance(value, list):
+                        stack.append(iter(value))
+                        continue
+                    asset.records += 1
+                    if not isinstance(value, str) or not value.strip():
+                        asset.flag(asset.records)
+            return
         # 实体名称本身可以包含逗号；使用来源的英文关系标识分隔实体。
         relation = re.compile(r",[A-Za-z][A-Za-z_0-9]*,")
         count = 0
