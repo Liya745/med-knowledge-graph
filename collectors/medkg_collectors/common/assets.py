@@ -152,8 +152,7 @@ def validate(asset, response):
             # 上游用 Python 字面量表示词典，nan 是缺失值。仅在校验视图中转为 None。
             for node in ast.walk(tree):
                 if isinstance(node, ast.List):
-                    node.elts = [ast.Constant(None) if isinstance(value, ast.Name) and value.id == "nan"
-                                 else value for value in node.elts]
+                    node.elts = [ast.Constant(None) if isinstance(value, ast.Name) and value.id == "nan" else value for value in node.elts]
             groups = ast.literal_eval(tree)
             if not isinstance(groups, dict) or not groups or any(
                 not isinstance(key, str) or not isinstance(values, list)

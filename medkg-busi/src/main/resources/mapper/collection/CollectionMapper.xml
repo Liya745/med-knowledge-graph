@@ -1,6 +1,50 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.medkg.busi.collection.mapper.CollectionMapper">
+    <select id="sources" resultType="map">
+        SELECT s.source_id sourceId,s.source_name sourceName,s.source_code sourceCode,s.homepage_url homepageUrl,
+               s.terms_url termsUrl,s.source_status sourceStatus,s.remark,s.update_time updateTime,
+               (SELECT COUNT(*) FROM medkg_collector c WHERE c.source_id=s.source_id) collectorCount
+        FROM medkg_raw_source s
+        <where>
+            <if test="keyword != null and keyword != ''">
+                AND (s.source_name LIKE CONCAT('%',#{keyword},'%') OR s.source_code LIKE CONCAT('%',#{keyword},'%'))
+            </if>
+            <if test="status != null and status != ''">AND s.source_status=#{status}</if>
+        </where>
+        ORDER BY s.source_id
+    </select>
+    <update id="setSourceStatus">
+        UPDATE medkg_raw_source SET source_status=#{status} WHERE source_id=#{id}
+    </update>
+    <sql id="rawFields">
+        SELECT i.item_id itemId,i.batch_id batchId,b.batch_no batchNo,s.source_name sourceName,
+               c.collector_name collectorName,i.parent_item_id parentItemId,i.parent_origin_url parentOriginUrl,
+               i.origin_url originUrl,i.title,i.category,i.original_name originalName,i.raw_format rawFormat,
+               i.content_type contentType,i.record_count recordCount,i.quality_warning qualityWarning,
+               i.item_status itemStatus,i.attempt_count attemptCount,i.last_error lastError,
+               i.fetched_at fetchedAt,i.stored_at storedAt,i.oss_bucket ossBucket,i.oss_object_key ossObjectKey,
+               i.file_size fileSize,HEX(i.content_sha256) contentSha256
+        FROM medkg_raw_item i JOIN medkg_raw_batch b ON b.batch_id=i.batch_id
+        JOIN medkg_collector c ON c.collector_id=b.collector_id JOIN medkg_raw_source s ON s.source_id=c.source_id
+    </sql>
+    <select id="rawItems" resultType="map">
+        <include refid="rawFields"/>
+        <where>
+            <if test="keyword != null and keyword != ''">
+                AND (i.title LIKE CONCAT('%',#{keyword},'%') OR i.original_name LIKE CONCAT('%',#{keyword},'%'))
+            </if>
+            <if test="source != null and source != ''">AND s.source_name LIKE CONCAT('%',#{source},'%')</if>
+            <if test="batchNo != null and batchNo != ''">AND b.batch_no=#{batchNo}</if>
+            <if test="format != null and format != ''">AND i.raw_format=#{format}</if>
+            <if test="status != null and status != ''">AND i.item_status=#{status}</if>
+            <if test="parentId != null and parentId != ''">AND i.parent_item_id=#{parentId}</if>
+        </where>
+        ORDER BY i.item_id DESC
+    </select>
+    <select id="rawItem" resultType="map">
+        <include refid="rawFields"/> WHERE i.item_id=#{id}
+    </select>
     <sql id="registryFields">
         SELECT c.collector_id collectorId, c.collector_code collectorCode, c.collector_name collectorName,
                c.collector_version collectorVersion, c.module_name moduleName, c.collector_status collectorStatus,
@@ -14,6 +58,7 @@
     <select id="collectors" resultType="map">
         <include refid="registryFields"/>
         <where>
+            <if test="sourceId != null">AND c.source_id=#{sourceId}</if>
             <if test="keyword != null and keyword != ''">
                 AND (c.collector_name LIKE CONCAT('%',#{keyword},'%') OR c.collector_code LIKE CONCAT('%',#{keyword},'%')
                      OR s.source_name LIKE CONCAT('%',#{keyword},'%'))

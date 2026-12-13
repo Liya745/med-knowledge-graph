@@ -131,8 +131,7 @@ def article_assets(url, client, label=""):
         return
     yield Asset(url, "HTML", title=title, response=response)
     for file_url, fmt in page.assets.items():
-        yield Asset(file_url, fmt, title=title + " · " + PurePosixPath(urlsplit(file_url).path).name,
-                    parent_url=url)
+        yield Asset(file_url, fmt, title=title + " · " + PurePosixPath(urlsplit(file_url).path).name, parent_url=url)
 
 
 def plan(entry, client):

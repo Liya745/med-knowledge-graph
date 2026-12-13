@@ -33,9 +33,7 @@ public class ManifestScanner {
     private final Path root;
 
     /** 默认兼容在工程根目录或 medkg-admin 中启动。 */
-    public ManifestScanner(
-            @Value("${medkg.collection.root:collectors}")
-            String directory) {
+    public ManifestScanner(@Value("${medkg.collection.root:collectors}") String directory) {
         Path path = Path.of(directory).toAbsolutePath().normalize();
         if ("collectors".equals(directory) && Path.of("").toAbsolutePath().endsWith("medkg-admin")) {
             path = path.getParent().getParent().resolve("collectors");

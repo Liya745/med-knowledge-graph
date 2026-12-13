@@ -104,8 +104,7 @@ def collect(code, source, emit, batch_id=None):
                 if asset.records is not None:
                     event["record_count"] = asset.records
                 if asset.flagged_records:
-                    event["quality_warning"] = {"flagged_records": asset.flagged_records,
-                                                "example_records": asset.flagged_examples}
+                    event["quality_warning"] = {"flagged_records": asset.flagged_records, "example_records": asset.flagged_examples}
                 emit(event, response.data)
                 fetched += 1
         completed += int(scope_complete)

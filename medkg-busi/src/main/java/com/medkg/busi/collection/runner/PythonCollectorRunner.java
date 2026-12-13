@@ -22,9 +22,7 @@ public class PythonCollectorRunner {
             "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "SSL_CERT_FILE", "SSL_CERT_DIR");
     private final String python;
 
-    public PythonCollectorRunner(
-            @Value("${medkg.collection.python:python}")
-            String python) {
+    public PythonCollectorRunner(@Value("${medkg.collection.python:python}") String python) {
         this.python = python;
     }
 

@@ -32,21 +32,16 @@ public class CollectorController extends BaseController {
     /** 分页查询已登记的采集器。 */
     @PreAuthorize("@ss.hasPermi('collection:collector:list')")
     @GetMapping
-    public TableDataInfo list(
-            @RequestParam(required = false)
-            String keyword,
-            @RequestParam(required = false)
-            String status) {
+    public TableDataInfo list(@RequestParam(required = false) Long sourceId, @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String status) {
         startPage();
-        return getDataTable(registry.list(keyword, status));
+        return getDataTable(registry.list(sourceId, keyword, status));
     }
 
     /** 查看来源和文件同步详情。 */
     @PreAuthorize("@ss.hasPermi('collection:collector:query')")
     @GetMapping("/{id}")
-    public AjaxResult detail(
-            @PathVariable
-            long id) {
+    public AjaxResult detail(@PathVariable long id) {
         return success(registry.detail(id));
     }
 
@@ -62,9 +57,7 @@ public class CollectorController extends BaseController {
     @Log(title = "启用采集器", businessType = BusinessType.UPDATE)
     @PreAuthorize("@ss.hasPermi('collection:collector:edit')")
     @PutMapping("/{id}/enable")
-    public AjaxResult enable(
-            @PathVariable
-            long id) {
+    public AjaxResult enable(@PathVariable long id) {
         registry.changeStatus(id, true);
         return success();
     }
@@ -73,9 +66,7 @@ public class CollectorController extends BaseController {
     @Log(title = "停用采集器", businessType = BusinessType.UPDATE)
     @PreAuthorize("@ss.hasPermi('collection:collector:edit')")
     @PutMapping("/{id}/disable")
-    public AjaxResult disable(
-            @PathVariable
-            long id) {
+    public AjaxResult disable(@PathVariable long id) {
         registry.changeStatus(id, false);
         return success();
     }
@@ -84,9 +75,7 @@ public class CollectorController extends BaseController {
     @Log(title = "启动采集器", businessType = BusinessType.INSERT)
     @PreAuthorize("@ss.hasPermi('collection:collector:start')")
     @PostMapping("/{id}/batches")
-    public AjaxResult start(
-            @PathVariable
-            long id) {
+    public AjaxResult start(@PathVariable long id) {
         return success(Map.of("batchId", batches.start(id, getUsername())));
     }
 }

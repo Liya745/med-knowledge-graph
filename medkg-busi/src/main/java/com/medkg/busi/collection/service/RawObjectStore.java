@@ -9,6 +9,8 @@ import com.aliyun.oss.model.ObjectMetadata;
 import com.medkg.common.exception.ServiceException;
 import jakarta.annotation.PreDestroy;
 import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.OutputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Base64;
@@ -24,15 +26,8 @@ public class RawObjectStore {
     private final String accessSecret;
     private OSS client;
 
-    public RawObjectStore(
-            @Value("${medkg.oss.bucket:}")
-            String bucket,
-            @Value("${medkg.oss.region:}")
-            String region,
-            @Value("${medkg.oss.access-key-id:}")
-            String accessId,
-            @Value("${medkg.oss.access-key-secret:}")
-            String accessSecret) {
+    public RawObjectStore(@Value("${medkg.oss.bucket:}") String bucket, @Value("${medkg.oss.region:}") String region,
+            @Value("${medkg.oss.access-key-id:}") String accessId, @Value("${medkg.oss.access-key-secret:}") String accessSecret) {
         this.bucket = bucket;
         this.region = region;
         this.accessId = accessId;
@@ -72,6 +67,16 @@ public class RawObjectStore {
             throw new IllegalStateException(ex);
         }
         client().putObject(bucket(), key, new ByteArrayInputStream(bytes), metadata);
+    }
+
+    /** 仅从当前配置的存储空间读取已登记的原件。 */
+    public void download(String storedBucket, String key, OutputStream output) throws IOException {
+        if (!bucket().equals(storedBucket) || key == null || key.isBlank()) {
+            throw new ServiceException("原件存储位置无效");
+        }
+        try (var object = client().getObject(storedBucket, key)) {
+            object.getObjectContent().transferTo(output);
+        }
     }
 
     /** 释放 SDK 连接池。 */

@@ -77,8 +77,8 @@ public class CollectorRegistry {
     }
 
     /** 按名称、编码、来源和启用状态查询采集器。 */
-    public List<Map<String, Object>> list(String keyword, String status) {
-        return mapper.collectors(keyword, status);
+    public List<Map<String, Object>> list(Long sourceId, String keyword, String status) {
+        return mapper.collectors(sourceId, keyword, status);
     }
 
     /** 获取采集器及其来源和文件状态。 */
@@ -111,7 +111,6 @@ public class CollectorRegistry {
         if (!"ENABLED".equals(row.get("sourceStatus")) || !"NORMAL".equals(row.get("fileStatus"))) {
             throw new ServiceException("来源已停用或采集器文件异常");
         }
-        return scanner.verify((String) row.get("collectorCode"), (String) row.get("moduleName"),
-                (String) row.get("manifestHash"));
+        return scanner.verify((String) row.get("collectorCode"), (String) row.get("moduleName"), (String) row.get("manifestHash"));
     }
 }

@@ -5,8 +5,7 @@ from medkg_collectors.common.assets import Asset
 from medkg_collectors.common.transport import check_url
 
 HOSTS = {"data.gov.tw", "www.hpa.gov.tw", "info.nhi.gov.tw"}
-SCOPES = (("保健辟谣", "https://data.gov.tw/dataset/43338"),
-          ("糖尿病尿液蛋白质检查率", "https://data.gov.tw/dataset/39209"))
+SCOPES = (("保健辟谣", "https://data.gov.tw/dataset/43338"), ("糖尿病尿液蛋白质检查率", "https://data.gov.tw/dataset/39209"))
 
 
 def plan(entry, client):

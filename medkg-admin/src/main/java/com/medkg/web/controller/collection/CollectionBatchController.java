@@ -24,11 +24,7 @@ public class CollectionBatchController extends BaseController {
     /** 按采集器或执行状态查询历史批次。 */
     @PreAuthorize("@ss.hasPermi('collection:batch:list')")
     @GetMapping
-    public TableDataInfo list(
-            @RequestParam(required = false)
-            Long collectorId,
-            @RequestParam(required = false)
-            String status) {
+    public TableDataInfo list(@RequestParam(required = false) Long collectorId, @RequestParam(required = false) String status) {
         startPage();
         return getDataTable(batches.list(collectorId, status));
     }
@@ -36,20 +32,14 @@ public class CollectionBatchController extends BaseController {
     /** 查看单个批次的进度和最终统计。 */
     @PreAuthorize("@ss.hasPermi('collection:batch:query')")
     @GetMapping("/{id}")
-    public AjaxResult detail(
-            @PathVariable
-            long id) {
+    public AjaxResult detail(@PathVariable long id) {
         return success(batches.detail(id));
     }
 
     /** 分页查看本批次原数据及失败记录。 */
     @PreAuthorize("@ss.hasPermi('collection:item:list')")
     @GetMapping("/{id}/items")
-    public TableDataInfo items(
-            @PathVariable
-            long id,
-            @RequestParam(required = false)
-            String status) {
+    public TableDataInfo items(@PathVariable long id, @RequestParam(required = false) String status) {
         startPage();
         return getDataTable(batches.items(id, status));
     }

@@ -38,9 +38,7 @@ public class CollectionBatchService {
     private final Map<Long, Process> running = new ConcurrentHashMap<>();
 
     public CollectionBatchService(CollectionMapper mapper, CollectorRegistry registry, PythonCollectorRunner runner,
-                                  RawItemService items, PlatformTransactionManager manager,
-            @Value("${medkg.collection.concurrency:2}")
-            int concurrency) {
+            RawItemService items, PlatformTransactionManager manager, @Value("${medkg.collection.concurrency:2}") int concurrency) {
         this.mapper = mapper;
         this.registry = registry;
         this.runner = runner;
