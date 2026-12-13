@@ -1,5 +1,38 @@
 # medkg 采集器启动与交付契约
 
+## 注册描述文件规范
+
+每个采集器在 `medkg_collectors/sources/<目录名>/` 下提供非空的 `__main__.py` 和 UTF-8 编码的 `manifest.json`。描述文件上限为 64 KiB。以下是中国疾控中心的示例。
+
+```json
+{
+  "source": {
+    "code": "china_cdc",
+    "name": "中国疾病预防控制中心",
+    "homepageUrl": "https://www.chinacdc.cn/",
+    "termsUrl": null
+  },
+  "collector": {
+    "code": "china_cdc_health",
+    "name": "中国疾控中心医学科普采集器",
+    "version": "1.0.0",
+    "description": "遍历健康科普栏目及官网推荐的科普文章，获取 HTML 和同站附件。"
+  }
+}
+```
+
+| 字段 | 约定 |
+| --- | --- |
+| 目录名、`source.code`、`collector.code` | 1 至 64 个字符，以小写英文字母开头，其余为小写英文字母、数字或下划线。来源编码标识平台，采集器编码全局唯一且稳定。 |
+| `source.name`、`collector.name` | 必填，最多 128 个字符。同一来源下的多份清单应提供一致的来源信息。 |
+| `source.homepageUrl`、`source.termsUrl` | HTTPS 地址，最多 2048 个字符。主页必填，许可说明可省略或设为 null。 |
+| `collector.version` | 必填，最多 32 个字符。当前首次登记版本为 1.0.0，发布时更新。 |
+| `collector.description` | 必填，最多 1000 个字符，说明实际覆盖范围和原件格式。 |
+
+Java 在部署目录读取清单，模块名统一由 `medkg_collectors.sources.` 加目录名得到。可执行代码由部署人员维护。Python 统一入口与各来源启动程序共用清单中的编码。增加来源可参考 [WHO 入口](medkg_collectors/sources/who/__main__.py) 和 [对应清单](medkg_collectors/sources/who/manifest.json)。
+
+首次登记为 `PENDING`，后续同步更新文件信息，保留管理员状态和备注。重复采集器编码、同一来源的元数据冲突或无效文件会在同步响应中列出。已登记目录异常时标记 `INVALID`，移除后标记 `MISSING`。完整恢复并同步后文件状态为 `NORMAL`。启动前会再次核对磁盘上的清单哈希。
+
 ## 启动
 
 每个来源提供独立的 Python 模块。使用者直接启动模块，采集器在内部维护入口、内容筛选、分页和文件类型。Java 创建批次后通过子进程环境变量 `MEDKG_BATCH_ID` 传入一个正整数。没有该变量时，采集器以独立运行方式启动。每次启动自动分配唯一 `run_id`。

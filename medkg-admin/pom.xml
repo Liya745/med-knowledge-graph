@@ -16,6 +16,11 @@
     </description>
 
     <dependencies>
+        <dependency>
+            <groupId>com.medkg</groupId>
+            <artifactId>medkg-busi</artifactId>
+            <version>${project.version}</version>
+        </dependency>
 
         <!-- spring-boot-devtools -->
         <dependency>

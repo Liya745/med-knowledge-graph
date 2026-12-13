@@ -1,0 +1,14 @@
+{
+  "source": {
+    "code": "who",
+    "name": "世界卫生组织",
+    "homepageUrl": "https://www.who.int/zh/",
+    "termsUrl": null
+  },
+  "collector": {
+    "code": "who",
+    "name": "WHO 中文实况报道采集器",
+    "version": "1.0.0",
+    "description": "遍历中文实况报道索引，获取医学专题网页。"
+  }
+}

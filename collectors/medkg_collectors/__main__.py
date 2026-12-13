@@ -1,23 +1,21 @@
-"""列出采集器，或通过名称启动一个来源。"""
+"""按 manifest.json 中的采集器编码启动对应模块。"""
 import argparse
-import importlib
+import runpy
+import sys
 
-from .runner import main as run
-
-SOURCES = {
-    "china_cdc_health": "china_cdc.collector", "who": "who", "nhc": "nhc", "futian": "futian",
-    "fujian": "fujian", "wikidata": "wikidata", "zhwiki": "zhwiki", "opencmkg": "opencmkg",
-    "cblue": "cblue", "taiwan": "taiwan",
-}
+from .registry import find_module
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("source", choices=SOURCES)
-    code = parser.parse_args().source
-    module = importlib.import_module(".sources." + SOURCES[code], __package__)
-    return run(code, module, argv=[])
+    parser.add_argument("source", help="采集器编码")
+    try:
+        module = find_module(parser.parse_args().source)
+    except ValueError as exc:
+        parser.error(str(exc))
+    sys.argv = [module]
+    runpy.run_module(module, run_name="__main__")
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    main()

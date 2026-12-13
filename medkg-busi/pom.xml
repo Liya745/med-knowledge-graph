@@ -11,6 +11,18 @@
 
     <artifactId>medkg-busi</artifactId>
 
+    <dependencies>
+        <dependency>
+            <groupId>com.medkg</groupId>
+            <artifactId>medkg-common</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.aliyun.oss</groupId>
+            <artifactId>aliyun-sdk-oss</artifactId>
+            <version>3.18.4</version>
+        </dependency>
+    </dependencies>
+
     <properties>
         <maven.compiler.source>25</maven.compiler.source>
         <maven.compiler.target>25</maven.compiler.target>

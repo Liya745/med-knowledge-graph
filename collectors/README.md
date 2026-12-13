@@ -2,6 +2,27 @@
 
 每个采集器维护自己的公开来源和采集范围。启动后自动发现原件并逐件输出。Python 负责获取和校验原始资料，Java 平台负责 OSS 存储、MySQL 登记及跨批次去重。
 
+## 在若依后台接入
+
+在已执行 [采集器结构升级](../sql/20261212_01_upgrade_raw_collection.sql) 的数据库上执行 [自动注册增量 SQL](../sql/20261212_02_register_collectors.sql)。安装新环境时先执行 [四张原始采集表](../sql/20261125/01_create_raw_collection_tables.sql)。
+
+首次部署、增删采集器或更新清单后，在 Java 服务运行期间调用一次 `POST /collection/collectors/sync`。只有该接口会扫描并同步注册信息。启用和发起采集时的目录扫描仅用于校验文件，列表显示上次同步的结果。
+
+将此目录随应用部署。默认从项目根目录或 `medkg-admin` 启动时查找项目的 `collectors`。其他工作目录通过 `MEDKG_COLLECTORS_ROOT` 指定绝对路径。可用 `MEDKG_PYTHON` 指定解释器路径，`MEDKG_COLLECTOR_CONCURRENCY` 设置每实例并发数，默认 2。原件存储沿用 `medkg.oss` 配置。
+
+| 操作 | HTTP 接口 | 若依权限 |
+| --- | --- | --- |
+| 同步扫描 | `POST /collection/collectors/sync` | `collection:collector:sync` |
+| 采集器分页，可传 keyword、status | `GET /collection/collectors` | `collection:collector:list` |
+| 采集器详情 | `GET /collection/collectors/{id}` | `collection:collector:query` |
+| 启用、停用 | `PUT /collection/collectors/{id}/enable` 或 `/disable` | `collection:collector:edit` |
+| 发起采集，返回 data.batchId | `POST /collection/collectors/{id}/batches` | `collection:collector:start` |
+| 批次分页，可传 collectorId、status | `GET /collection/batches` | `collection:batch:list` |
+| 批次详情和已入库数 | `GET /collection/batches/{id}` | `collection:batch:query` |
+| 批次原件分页，可传 status | `GET /collection/batches/{id}/items` | `collection:item:list` |
+
+上述接口使用若依登录令牌，列表支持 `pageNum`、`pageSize`。同步、启停、启动均可发送空请求体。先查看同步结果中的 `errors`，再按列表中的 `collectorId` 启用并发起采集。同一采集器仅允许一个活跃批次。停用影响后续启动。运行中的批次每 30 秒刷新心跳，连续 5 分钟未续约会按已入库数量收尾。批次里的 `fetchedCount` 是采集器实际交付数，`storedCount` 是平台保存成功的原件数。
+
 ## 在 PowerShell 中运行
 
 使用本机 Python 3.10 或以上版本。每条命令启动一个采集器，无需填写网址、栏目、数量或批次编号。启动中国疾控中心采集器：

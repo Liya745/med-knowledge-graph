@@ -1,0 +1,14 @@
+{
+  "source": {
+    "code": "opencmkg",
+    "name": "OpenCMKG",
+    "homepageUrl": "https://github.com/RuiqingDing/OpenCMKG",
+    "termsUrl": null
+  },
+  "collector": {
+    "code": "opencmkg",
+    "name": "OpenCMKG 医学知识图谱采集器",
+    "version": "1.0.0",
+    "description": "获取医学三元组、实体词典和人工标注，仅供学术研究。"
+  }
+}

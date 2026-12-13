@@ -1,0 +1,14 @@
+{
+  "source": {
+    "code": "china_cdc",
+    "name": "中国疾病预防控制中心",
+    "homepageUrl": "https://www.chinacdc.cn/",
+    "termsUrl": null
+  },
+  "collector": {
+    "code": "china_cdc_health",
+    "name": "中国疾控中心医学科普采集器",
+    "version": "1.0.0",
+    "description": "遍历健康科普栏目及官网推荐的科普文章，获取 HTML 和同站附件。"
+  }
+}

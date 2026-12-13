@@ -1,0 +1,14 @@
+{
+  "source": {
+    "code": "nhc",
+    "name": "国家卫生健康委员会",
+    "homepageUrl": "https://www.nhc.gov.cn/",
+    "termsUrl": null
+  },
+  "collector": {
+    "code": "nhc",
+    "name": "国家卫健委健康指南采集器",
+    "version": "1.0.0",
+    "description": "获取糖尿病、肥胖、高尿酸血症等食养及运动指南 PDF。"
+  }
+}

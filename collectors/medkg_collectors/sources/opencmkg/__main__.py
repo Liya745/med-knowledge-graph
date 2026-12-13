@@ -3,4 +3,4 @@ from medkg_collectors.sources import opencmkg as source
 
 
 if __name__ == "__main__":
-    raise SystemExit(main("opencmkg", source))
+    raise SystemExit(main(source))

@@ -1,0 +1,165 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.medkg.busi.collection.mapper.CollectionMapper">
+    <sql id="registryFields">
+        SELECT c.collector_id collectorId, c.collector_code collectorCode, c.collector_name collectorName,
+               c.collector_version collectorVersion, c.module_name moduleName, c.collector_status collectorStatus,
+               c.file_status fileStatus, c.file_error fileError, c.last_scan_time lastScanTime,
+               HEX(c.manifest_hash) manifestHash, c.description, c.remark,
+               s.source_id sourceId, s.source_code sourceCode, s.source_name sourceName,
+               s.source_status sourceStatus, s.homepage_url homepageUrl, s.terms_url termsUrl
+        FROM medkg_collector c JOIN medkg_raw_source s ON s.source_id = c.source_id
+    </sql>
+
+    <select id="collectors" resultType="map">
+        <include refid="registryFields"/>
+        <where>
+            <if test="keyword != null and keyword != ''">
+                AND (c.collector_name LIKE CONCAT('%',#{keyword},'%') OR c.collector_code LIKE CONCAT('%',#{keyword},'%')
+                     OR s.source_name LIKE CONCAT('%',#{keyword},'%'))
+            </if>
+            <if test="status != null and status != ''">AND c.collector_status = #{status}</if>
+        </where>
+        ORDER BY c.collector_id
+    </select>
+
+    <select id="collector" resultType="map">
+        <include refid="registryFields"/> WHERE c.collector_id = #{id}
+        <if test="lock">FOR UPDATE</if>
+    </select>
+
+    <select id="lockRegistry" resultType="map">
+        <include refid="registryFields"/> ORDER BY c.collector_id FOR UPDATE
+    </select>
+
+    <!-- 只同步文件负责的字段，保留来源状态、采集器状态、管理员备注与历史 ID。 -->
+    <insert id="saveSource">
+        INSERT INTO medkg_raw_source(source_code, source_name, homepage_url, terms_url)
+        VALUES (#{code}, #{name}, #{homepageUrl}, #{termsUrl})
+        ON DUPLICATE KEY UPDATE source_name = #{name}, homepage_url = #{homepageUrl}, terms_url = #{termsUrl}
+    </insert>
+    <insert id="saveCollector">
+        INSERT INTO medkg_collector(source_id,collector_code,collector_name,module_name,collector_version,
+                                    description,file_status,last_scan_time,manifest_hash)
+        SELECT source_id, #{collector.code}, #{collector.name}, #{module}, #{collector.version},
+               #{collector.description}, 'NORMAL', NOW(), #{hash}
+        FROM medkg_raw_source WHERE source_code = #{source.code}
+        ON DUPLICATE KEY UPDATE collector_name = #{collector.name}, module_name = #{module},
+            collector_version = #{collector.version}, description = #{collector.description},
+            file_status = 'NORMAL', file_error = NULL, last_scan_time = NOW(), manifest_hash = #{hash}
+    </insert>
+    <update id="markFile">
+        UPDATE medkg_collector SET file_status=#{state}, file_error=#{message}, last_scan_time=NOW()
+        WHERE collector_id=#{id}
+    </update>
+    <update id="changeStatus">
+        UPDATE medkg_collector SET collector_status=#{status} WHERE collector_id=#{id}
+    </update>
+
+    <select id="activeCount" resultType="int">
+        SELECT COUNT(*) FROM medkg_raw_batch WHERE collector_id=#{id} AND batch_status IN ('PENDING','RUNNING')
+    </select>
+    <insert id="createBatch">
+        INSERT INTO medkg_raw_batch(collector_id,batch_no,collector_version,trigger_type,trigger_by,heartbeat_at)
+        VALUES(#{id},#{number},#{version},'MANUAL',#{user},NOW())
+    </insert>
+    <select id="batchId" resultType="long">
+        SELECT batch_id FROM medkg_raw_batch WHERE batch_no=#{number}
+    </select>
+    <update id="started">
+        UPDATE medkg_raw_batch SET batch_status='RUNNING', run_id=#{run}, started_at=NOW(), heartbeat_at=NOW()
+        WHERE batch_id=#{id} AND batch_status='PENDING'
+    </update>
+    <update id="heartbeat">
+        UPDATE medkg_raw_batch SET heartbeat_at=NOW()
+        WHERE batch_id=#{id} AND batch_status IN ('PENDING','RUNNING')
+    </update>
+    <sql id="storedCount">
+        (SELECT COUNT(*) FROM medkg_raw_item i WHERE i.batch_id=b.batch_id AND i.item_status='STORED')
+    </sql>
+    <update id="recover">
+        UPDATE medkg_raw_batch b SET stored_count=<include refid="storedCount"/>,
+            batch_status=IF(stored_count > 0,'PARTIAL','FAILED'), finished_at=NOW(),
+            error_summary='执行进程心跳超时', traversal_completed=0
+        WHERE batch_status IN ('PENDING','RUNNING') AND heartbeat_at IS NOT NULL
+          AND heartbeat_at &lt; NOW() - INTERVAL 5 MINUTE
+    </update>
+    <update id="finish">
+        UPDATE medkg_raw_batch b SET stored_count=<include refid="storedCount"/>,
+            batch_status=CASE
+                WHEN #{success} AND stored_count=#{fetched} THEN 'SUCCESS'
+                WHEN stored_count > 0 THEN 'PARTIAL' ELSE 'FAILED' END,
+            finished_at=NOW(), scopes_discovered=#{scopesDiscovered}, scopes_completed=#{scopesCompleted},
+            traversal_completed=#{traversalCompleted}, fetched_count=#{fetched},
+            item_failures=#{itemFailures}, discovery_failures=#{discoveryFailures},
+            exit_code=#{exitCode}, error_summary=#{error}
+        WHERE batch_id=#{id} AND batch_status IN ('PENDING','RUNNING')
+    </update>
+
+    <sql id="batchFields">
+        SELECT b.batch_id batchId,b.batch_no batchNo,b.collector_id collectorId,c.collector_name collectorName,
+               c.collector_code collectorCode,b.run_id runId,b.collector_version collectorVersion,
+               b.batch_status batchStatus,b.trigger_type triggerType,b.trigger_by triggerBy,
+               b.create_time createTime,b.started_at startedAt,b.finished_at finishedAt,
+               b.scopes_discovered scopesDiscovered,b.scopes_completed scopesCompleted,
+               b.traversal_completed traversalCompleted,b.fetched_count fetchedCount,
+               COALESCE(b.stored_count,<include refid="storedCount"/>) storedCount,
+               b.item_failures itemFailures,b.discovery_failures discoveryFailures,
+               b.exit_code exitCode,b.error_summary errorSummary
+        FROM medkg_raw_batch b JOIN medkg_collector c ON c.collector_id=b.collector_id
+    </sql>
+    <select id="batches" resultType="map">
+        <include refid="batchFields"/>
+        <where>
+            <if test="collectorId != null">AND b.collector_id=#{collectorId}</if>
+            <if test="status != null and status != ''">AND b.batch_status=#{status}</if>
+        </where>
+        ORDER BY b.batch_id DESC
+    </select>
+    <select id="batch" resultType="map">
+        <include refid="batchFields"/> WHERE b.batch_id=#{id}
+    </select>
+    <select id="items" resultType="map">
+        SELECT item_id itemId,batch_id batchId,parent_item_id parentItemId,parent_origin_url parentOriginUrl,
+               origin_url originUrl,request_method requestMethod,request_params requestParams,title,category,
+               original_name originalName,raw_format rawFormat,content_type contentType,record_count recordCount,
+               quality_warning qualityWarning,item_status itemStatus,attempt_count attemptCount,last_error lastError,
+               fetched_at fetchedAt,stored_at storedAt,oss_bucket ossBucket,oss_object_key ossObjectKey,
+               file_size fileSize,HEX(content_sha256) contentSha256
+        FROM medkg_raw_item WHERE batch_id=#{id}
+        <if test="status != null and status != ''">AND item_status=#{status}</if>
+        ORDER BY item_id DESC
+    </select>
+
+    <!-- 只在活跃批次写入；同一请求重交时保留已成功的状态和元数据。 -->
+    <insert id="saveItem">
+        INSERT INTO medkg_raw_item(batch_id,parent_item_id,parent_origin_url,origin_url,
+            request_method,request_params,request_hash,title,category,original_name,raw_format,content_type,
+            record_count,quality_warning,item_status,attempt_count,last_error,fetched_at,stored_at,
+            oss_bucket,oss_object_key,file_size,content_sha256)
+        SELECT b.batch_id,p.item_id,#{parent_origin_url},#{origin_url},#{request_method},#{paramsJson},#{requestHash},
+               #{title},#{category},#{original_name},#{raw_format},#{content_type},#{record_count},#{warningJson},
+               #{status},1,#{lastError},#{fetchedAt},IF(#{status}='STORED',NOW(),NULL),
+               #{bucket},#{objectKey},#{byte_length},#{digest}
+        FROM medkg_raw_batch b LEFT JOIN medkg_raw_item p ON p.batch_id=b.batch_id AND p.request_hash=#{parentHash}
+        WHERE b.batch_id=#{batchId} AND b.batch_status='RUNNING'
+        ON DUPLICATE KEY UPDATE
+            attempt_count=medkg_raw_item.attempt_count+1,
+            last_error=IF(medkg_raw_item.item_status='STORED',NULL,#{lastError}),
+            title=IF(medkg_raw_item.item_status='STORED',medkg_raw_item.title,#{title}),
+            original_name=IF(medkg_raw_item.item_status='STORED',medkg_raw_item.original_name,#{original_name}),
+            raw_format=IF(medkg_raw_item.item_status='STORED',medkg_raw_item.raw_format,#{raw_format}),
+            content_type=IF(medkg_raw_item.item_status='STORED',medkg_raw_item.content_type,#{content_type}),
+            record_count=IF(medkg_raw_item.item_status='STORED',medkg_raw_item.record_count,#{record_count}),
+            quality_warning=IF(medkg_raw_item.item_status='STORED',medkg_raw_item.quality_warning,#{warningJson}),
+            parent_item_id=COALESCE(medkg_raw_item.parent_item_id,p.item_id),
+            parent_origin_url=COALESCE(medkg_raw_item.parent_origin_url,#{parent_origin_url}),
+            fetched_at=IF(medkg_raw_item.item_status='STORED',medkg_raw_item.fetched_at,#{fetchedAt}),
+            stored_at=IF(#{status}='STORED',COALESCE(medkg_raw_item.stored_at,NOW()),medkg_raw_item.stored_at),
+            oss_bucket=COALESCE(medkg_raw_item.oss_bucket,#{bucket}),
+            oss_object_key=COALESCE(medkg_raw_item.oss_object_key,#{objectKey}),
+            file_size=IF(medkg_raw_item.item_status='STORED',medkg_raw_item.file_size,#{byte_length}),
+            content_sha256=IF(medkg_raw_item.item_status='STORED',medkg_raw_item.content_sha256,#{digest}),
+            item_status=IF(medkg_raw_item.item_status='STORED','STORED',#{status})
+    </insert>
+</mapper>

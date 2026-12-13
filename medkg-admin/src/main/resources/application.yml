@@ -13,6 +13,12 @@ medkg:
   # 验证码类型 math 数字计算 char 字符验证
   captchaType: math
 
+  # 采集器工作目录指向包含 medkg_collectors 的受信任部署目录
+  collection:
+    root: ${MEDKG_COLLECTORS_ROOT:collectors}
+    python: ${MEDKG_PYTHON:python}
+    concurrency: ${MEDKG_COLLECTOR_CONCURRENCY:2}
+
 # 阿里云OSS配置
   oss:
     bucket: med-knowledge-graph

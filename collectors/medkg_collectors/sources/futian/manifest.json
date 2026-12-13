@@ -1,0 +1,14 @@
+{
+  "source": {
+    "code": "futian",
+    "name": "深圳市福田区健康教育所",
+    "homepageUrl": "https://www.szft.gov.cn/bmxx_qt/jkjy/",
+    "termsUrl": null
+  },
+  "collector": {
+    "code": "futian",
+    "name": "福田健康教育资料采集器",
+    "version": "1.0.0",
+    "description": "遍历健康教育通知并获取宣教资料 DOCX。"
+  }
+}

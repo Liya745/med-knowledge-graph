@@ -3,4 +3,4 @@ from medkg_collectors.sources import fujian as source
 
 
 if __name__ == "__main__":
-    raise SystemExit(main("fujian", source))
+    raise SystemExit(main(source))

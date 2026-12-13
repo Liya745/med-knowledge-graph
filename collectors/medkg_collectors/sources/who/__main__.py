@@ -3,4 +3,4 @@ from medkg_collectors.sources import who as source
 
 
 if __name__ == "__main__":
-    raise SystemExit(main("who", source))
+    raise SystemExit(main(source))

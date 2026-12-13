@@ -3,4 +3,4 @@ from medkg_collectors.sources import nhc as source
 
 
 if __name__ == "__main__":
-    raise SystemExit(main("nhc", source))
+    raise SystemExit(main(source))

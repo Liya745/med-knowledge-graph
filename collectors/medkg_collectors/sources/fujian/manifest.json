@@ -1,0 +1,14 @@
+{
+  "source": {
+    "code": "fujian",
+    "name": "福建省卫生健康委员会",
+    "homepageUrl": "https://wjw.fujian.gov.cn/",
+    "termsUrl": null
+  },
+  "collector": {
+    "code": "fujian",
+    "name": "福建省卫健委疾病编码采集器",
+    "version": "1.0.0",
+    "description": "获取疾病分类、手术操作编码国家临床版 XLSX。"
+  }
+}

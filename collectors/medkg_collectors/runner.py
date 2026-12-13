@@ -7,12 +7,13 @@ import sys
 from datetime import datetime, timezone
 from functools import lru_cache
 from hashlib import sha256
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 from urllib.parse import unquote, urlsplit
 from uuid import uuid4
 
 from .common.assets import DiscoveryError, validate
 from .common.transport import Client, ERRORS, check_url
+from .registry import module_code
 
 
 def utc_now():
@@ -115,9 +116,10 @@ def collect(code, source, emit, batch_id=None):
     return int(not discovered or failed > 0 or discovery_failed > 0)
 
 
-def main(code, source, argv=None):
+def main(source, argv=None):
     parser = argparse.ArgumentParser(description="按来源自动采集公开资料。")
     parser.parse_args(argv)
+    code = module_code(Path(source.__file__).resolve().parent)
     batch_id = os.environ.get("MEDKG_BATCH_ID")
     if batch_id is not None:
         if not batch_id.isascii() or not batch_id.isdecimal() or len(batch_id) > 20 or int(batch_id) < 1:

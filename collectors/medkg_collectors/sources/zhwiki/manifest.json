@@ -1,0 +1,14 @@
+{
+  "source": {
+    "code": "zhwiki",
+    "name": "中文维基百科",
+    "homepageUrl": "https://zh.wikipedia.org/",
+    "termsUrl": null
+  },
+  "collector": {
+    "code": "zhwiki",
+    "name": "中文维基百科医学条目采集器",
+    "version": "1.0.0",
+    "description": "按医学分类导出正文和修订信息 XML。"
+  }
+}

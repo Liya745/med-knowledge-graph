@@ -1,0 +1,14 @@
+{
+  "source": {
+    "code": "cblue",
+    "name": "CBLUE 中文医疗数据集",
+    "homepageUrl": "https://github.com/CBLUEbenchmark/CBLUE",
+    "termsUrl": null
+  },
+  "collector": {
+    "code": "cblue",
+    "name": "CBLUE 中文医疗数据集采集器",
+    "version": "1.0.0",
+    "description": "获取 CMeEE、CMeIE 与 CHIP-CDN 的训练、验证和测试文件。"
+  }
+}

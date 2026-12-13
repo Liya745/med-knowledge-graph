@@ -3,4 +3,4 @@ from medkg_collectors.sources import cblue as source
 
 
 if __name__ == "__main__":
-    raise SystemExit(main("cblue", source))
+    raise SystemExit(main(source))
