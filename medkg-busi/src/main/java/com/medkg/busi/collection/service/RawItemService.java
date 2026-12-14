@@ -12,6 +12,7 @@ import java.util.HexFormat;
 import java.util.Map;
 import java.util.TreeMap;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /** 接收采集器交付的单件原始资料。 */
 @Service
@@ -57,6 +58,7 @@ public class RawItemService {
     }
 
     /** 重新校验长度和摘要后上传 OSS，上传成功才登记 STORED。 */
+    @Transactional
     public void store(long batchId, JSONObject event, byte[] bytes) {
         var item = metadata(batchId, event);
         if (bytes == null || bytes.length == 0 || bytes.length != event.getLongValue("byte_length")) {
@@ -73,6 +75,7 @@ public class RawItemService {
         item.put("bucket", storage.bucket());
         item.put("objectKey", key);
         item.put("status", "STORED");
+        storage.lockObject(storage.bucket(), key);
         storage.put(key, bytes);
         mapper.saveItem(item);
     }

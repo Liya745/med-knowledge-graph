@@ -7,6 +7,9 @@ import org.apache.ibatis.annotations.Param;
 
 /** 采集管理数据访问。所有写入使用平台生成的主键或稳定编码。 */
 public interface CollectionMapper {
+    /** 复用列表条件，冻结全部匹配的原件 ID。 */
+    List<Long> selectedIds(Map<String, String> filters);
+
     /** 来源列表与关联的采集器数量。 */
     List<Map<String, Object>> sources(Map<String, String> filters);
 

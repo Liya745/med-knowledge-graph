@@ -28,6 +28,7 @@ export interface Source {
 }
 
 export interface Batch {
+  retainedCount: number
   batchId: number
   batchNo: string
   collectorName: string
@@ -48,6 +49,7 @@ export interface Batch {
 }
 
 export interface RawItem {
+  batchStatus: string
   itemId: number
   batchNo: string
   sourceName: string
@@ -107,4 +109,35 @@ export function setSource(id: number, enable: boolean) {
 export function downloadItem(item: RawItem) {
   const filename = item.originalName || ('raw-' + item.itemId + '.' + (item.rawFormat || 'bin').toLowerCase())
   return download('/collection/items/' + item.itemId + '/download', {}, filename, { timeout: 120000 })
+}
+
+export interface DeleteTask {
+  taskId: string
+  taskStatus: 'PREVIEW' | 'QUEUED' | 'CLEANING' | 'DONE' | 'FAILED'
+  selectedCount: number
+  relatedCount: number
+  deleteCount: number
+  ossDeleteCount: number
+  ossRetainCount: number
+  deletedFiles: number
+  retainedFiles: number
+  failedFiles: number
+  createdAt: string
+  errorMessage?: string
+}
+
+export function previewDelete(data: object): Promise<{ data: DeleteTask }> {
+  return request({ url: '/collection/items/delete-preview', method: 'post', data, timeout: 60000, headers: { repeatSubmit: false } })
+}
+
+export function submitDelete(taskId: string): Promise<{ data: DeleteTask }> {
+  return request({ url: '/collection/items/batch-delete', method: 'post', params: { taskId } })
+}
+
+export function deleteHistory(): Promise<{ data: DeleteTask[] }> {
+  return request({ url: '/collection/items/delete-tasks', method: 'get' })
+}
+
+export function retryCleanup(taskId: string) {
+  return request({ url: '/collection/items/delete-tasks/' + taskId + '/retry', method: 'post' })
 }

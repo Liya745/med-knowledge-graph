@@ -24,6 +24,7 @@
         <template #default="{ row }">{{ row.fetchedCount ?? '—' }}</template>
       </el-table-column>
       <el-table-column label="已入库" prop="storedCount" width="85" align="right" />
+      <el-table-column label="现存" prop="retainedCount" width="75" align="right" />
       <el-table-column label="开始时间" width="175"><template #default="{ row }">{{ time(row.startedAt) }}</template></el-table-column>
       <el-table-column label="结束时间" width="175"><template #default="{ row }">{{ time(row.finishedAt) }}</template></el-table-column>
       <el-table-column label="操作" fixed="right" width="145">
@@ -48,6 +49,7 @@
           {{ current.scopesCompleted ?? '—' }} / {{ current.scopesDiscovered ?? '—' }}
         </el-descriptions-item>
         <el-descriptions-item label="入库 / 交付">{{ current.storedCount }} / {{ current.fetchedCount ?? '—' }}</el-descriptions-item>
+        <el-descriptions-item label="当前保留原件" :span="2">{{ current.retainedCount }}</el-descriptions-item>
         <el-descriptions-item label="范围发现失败">{{ current.discoveryFailures ?? '—' }}</el-descriptions-item>
         <el-descriptions-item label="原件采集失败">{{ current.itemFailures ?? '—' }}</el-descriptions-item>
         <el-descriptions-item label="异常摘要" :span="2">{{ current.errorSummary || '—' }}</el-descriptions-item>
