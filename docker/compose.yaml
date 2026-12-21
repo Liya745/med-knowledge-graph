@@ -1,0 +1,52 @@
+name: medkg
+services:
+  cache:
+    image: redis:7.4
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "128mb", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - ./data/redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    working_dir: /app
+    env_file: ./backend.env
+    environment:
+      TZ: Asia/Shanghai
+      SPRING_DATA_REDIS_HOST: cache
+      SPRING_DATA_REDIS_PASSWORD: ""
+      MEDKG_PROFILE: /app/data
+      MEDKG_COLLECTORS_ROOT: /app/collectors
+      MEDKG_PYTHON: /usr/bin/python3
+      MEDKG_COLLECTOR_CONCURRENCY: "1"
+      JAVA_TOOL_OPTIONS: "-Xms128m -Xmx1152m -XX:ActiveProcessorCount=2"
+    volumes:
+      - ./app.jar:/app/app.jar:ro
+      - ./collectors:/app/collectors:ro
+      - ./data/uploads:/app/data
+      - ./data/logs:/app/logs
+    networks: [default, saya]
+    depends_on:
+      cache:
+        condition: service_healthy
+  site:
+    image: dazao-migration/nginx:20261011
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:18200:80"
+    volumes:
+      - ./site.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./web:/srv/medkg:ro
+      - ./admin:/srv/medkg/admin:ro
+    depends_on: [backend]
+networks:
+  saya:
+    external: true
+    name: saya-net
