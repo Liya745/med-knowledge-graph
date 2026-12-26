@@ -28,6 +28,9 @@ if [ "$missing" -ne 0 ]; then
     exit 1
 fi
 
+# 用户端目录只读挂载到 /srv/medkg，Docker 需要预先存在的后台子挂载点。
+mkdir -p "$APP_DIR/web/admin"
+
 echo "== 2. 校验 compose 配置 =="
 docker compose config -q
 
