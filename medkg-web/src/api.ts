@@ -28,6 +28,21 @@ export async function get<T>(path:string, params:Record<string,string> = {}):Pro
   return json.data
 }
 
+// 单轮问答只提交当前问题，避免健康信息出现在 URL 和浏览器历史中。
+export async function askQuestion(question: string): Promise<string> {
+  const res = await fetch((import.meta.env.VITE_API_BASE || '/portal') + '/chat', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ question }),
+    signal: AbortSignal.timeout(60000)
+  })
+  if (!res.ok) throw Error('问答服务暂时不可用')
+  const result = await res.json()
+  if (result.code !== 200) throw Error(result.msg || '提问失败，请稍后再试')
+  if (!result.data?.answer) throw Error('未收到有效回答')
+  return result.data.answer
+}
+
 export const detail = (id:number) => get<Detail>('/entities/' + id)
 export const search = (q:string, type='', page=1, exact=false) => get<Results>('/search',{q,type,page:String(page),exact:String(exact)})
 export const intro = (data?:Detail) => data?.summary || data?.attributes.find(a=>a.name==='疾病简介')?.content
