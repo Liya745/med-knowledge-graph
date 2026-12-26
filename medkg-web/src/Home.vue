@@ -101,18 +101,16 @@ function handleEnter(event: KeyboardEvent) {
       <template v-else>
         <div class="emblem" aria-hidden="true"><Orbit :size="44"/><Sparkles :size="20"/></div>
         <h1>你好，我是<span>医知 AI</span></h1>
-        <p class="intro">今天想了解什么健康问题？</p>
       </template>
       <form @submit.prevent="sendQuestion">
         <textarea ref="input" v-model="draft" :rows="active ? 1 : 3" maxlength="1000" aria-label="健康问题"
-          :placeholder="active ? '输入新的健康问题…' : '描述你的症状，或输入想了解的医学知识…'" @keydown.enter="handleEnter"></textarea>
+          :placeholder="active ? '输入新的健康问题…' : '输入想要了解的医学知识'" @keydown.enter="handleEnter"></textarea>
         <div class="actions">
           <span><Sparkles :size="16"/>AI 健康问答</span>
           <button v-if="draft" type="button" aria-label="清空输入" @click="fillQuestion('')"><X :size="18"/></button>
           <button class="send" type="submit" aria-label="发送问题" :disabled="pending || !draft.trim()"><ArrowUp :size="23"/></button>
         </div>
       </form>
-      <p class="status">每次仅发送当前问题给 DeepSeek，请勿填写个人身份信息。回答仅供科普，不能替代医生诊断。</p>
       <template v-if="!active">
         <div class="between">
           <h2>你可以这样问</h2>
@@ -163,7 +161,7 @@ function handleEnter(event: KeyboardEvent) {
 .emblem svg:last-child { position: absolute; top: -6px; right: -15px; color: #468afa; fill: #acd6ff }
 h1 { font-size: clamp(29px, 4vw, 40px); margin: 0; color: #123458 }
 h1 span { margin-left: 8px; color: var(--blue) }
-.intro { margin: 10px 0 32px; font-size: 17px; color: #546e8b }
+.chat:not(.active) form { margin: clamp(22px, 4vw, 32px) 0 }
 form { padding: 21px 20px 16px; background: white; border: 1px solid #b7d6ff; border-radius: 22px; box-shadow: 0 10px 35px #3870bf14 }
 form:focus-within { border-color: #5599ff; box-shadow: 0 8px 32px #3870bf25 }
 textarea { display: block; width: 100%; resize: none; font: inherit; line-height: 1.65; color: inherit; border: 0; outline: none }
@@ -173,7 +171,6 @@ textarea::placeholder { color: #8395ad }
 .actions span { margin-right: auto; color: var(--blue); background: #eff6ff; border-radius: 18px; padding: 7px 13px; font-size: 13px }
 .send { background: var(--blue); color: white; width: 40px; height: 40px; border-radius: 50% }
 .send:enabled:hover { background: #1254bf }
-.status { color: #687e98; font-size: 13px; margin: 14px 0 36px }
 .between h2 { font-size: 16px }
 .between button { color: #607693; font-size: 14px }
 .examples { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 14px }
@@ -198,13 +195,11 @@ textarea::placeholder { color: #8395ad }
   .examples { grid-template-columns: 1fr; gap: 9px }
   .examples button { padding: 12px 15px }
   .examples span { margin-bottom: 3px }
-  .status { margin-bottom: 22px }
-  .intro { margin-bottom: 22px }
 }
 /* 导航栏按实际高度占位，只有对话记录独立滚动。 */
 :global(#app:has(> .chat.active)) { height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr) }
 .chat.active { padding: 0; min-height: 0; background: linear-gradient(#f6faff, #fff 26%) }
-.active .conversation { display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; height: 100%; width: min(800px, 92%) }
+.active .conversation { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; height: 100%; width: min(800px, 92%) }
 .chat-bar { padding: 16px 0; border-bottom: 1px solid var(--line) }
 .chat-bar h1 { display: flex; align-items: center; gap: 9px; font-size: 18px }
 .chat-bar svg, .retry { color: var(--blue) }
@@ -219,14 +214,12 @@ textarea::placeholder { color: #8395ad }
 .failure { color: #ad4036 }
 .retry { margin-top: 8px; font-size: 14px }
 .waiting { color: var(--muted) }
-.active form { padding: 14px 16px 10px; margin-top: 8px }
+.active form { padding: 14px 16px 10px; margin: 8px 0 max(12px, env(safe-area-inset-bottom)) }
 .active textarea { field-sizing: content; min-height: 32px; max-height: min(16dvh, 140px) }
 .active .actions { margin-top: 4px }
-.active .status { margin: 10px 0 max(12px, env(safe-area-inset-bottom)); font-size: 12px; line-height: 1.5 }
 @media (max-height: 560px) {
   .chat-bar { padding: 4px 0 }
   .active .actions span { display: none }
   .active form { display: flex; align-items: center; padding: 6px 10px }
-  .active .status { margin: 4px 0 }
 }
 </style>

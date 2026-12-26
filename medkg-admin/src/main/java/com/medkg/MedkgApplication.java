@@ -15,6 +15,6 @@ public class MedkgApplication {
      */
     public static void main(String[] args) {
         SpringApplication.run(MedkgApplication.class, args);
-        System.out.println("med-knowledge-graph 启动成功");
+        System.out.println("med-knowledge-graph 启动成功-------------------------------------------------");
     }
 }

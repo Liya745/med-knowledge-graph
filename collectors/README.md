@@ -4,7 +4,7 @@
 
 ## 在若依后台接入
 
-在已执行 [采集器结构升级](../sql/20261212_01_upgrade_raw_collection.sql) 的数据库上执行 [自动注册增量 SQL](../sql/20261212_02_register_collectors.sql)。安装新环境时先执行 [四张原始采集表](../sql/20261125/01_create_raw_collection_tables.sql)。
+在已执行 [采集器结构升级](../sql/20261226/20261212_01_upgrade_raw_collection.sql) 的数据库上执行 [自动注册增量 SQL](../sql/20261226/20261212_02_register_collectors.sql)。安装新环境时先执行 [四张原始采集表](../sql/20261125/01_create_raw_collection_tables.sql)。
 
 首次部署、增删采集器或更新清单后，在 Java 服务运行期间调用一次 `POST /collection/collectors/sync`。只有该接口会扫描并同步注册信息。启用和发起采集时的目录扫描仅用于校验文件，列表显示上次同步的结果。
 

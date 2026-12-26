@@ -1,5 +1,15 @@
 # 项目相关配置
 medkg:
+  portal:
+    origin: ${PORTAL_ORIGIN:http://localhost:5173}
+    code-secret: ${PORTAL_CODE_SECRET:}
+    mail:
+      host: ${PORTAL_MAIL_HOST:}
+      port: ${PORTAL_MAIL_PORT:465}
+      username: ${PORTAL_MAIL_USERNAME:}
+      password: ${PORTAL_MAIL_PASSWORD:}
+      from: ${PORTAL_MAIL_FROM:${PORTAL_MAIL_USERNAME:}}
+      ssl: ${PORTAL_MAIL_SSL:true}
   # 名称
   name: 医知科普
   # 版本
