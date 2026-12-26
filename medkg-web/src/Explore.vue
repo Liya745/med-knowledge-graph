@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ArrowRight, Network, RefreshCw, ChevronRight, Share2, MousePointer2, Activity } from 'lucide-vue-next'
+import { Network, RefreshCw, ChevronRight, Share2, MousePointer2, Activity } from 'lucide-vue-next'
 import { detail, resolveName, colors, stats, popular, intro, message, type Detail, type NodeInfo, type Edge } from './api'
 import Lookup from './Lookup.vue'
 import Graph from './Graph.vue'
 import Molecules from './Molecules.vue'
 const route=useRoute(),router=useRouter()
-const home=route.path==='/'
+
 const root=shallowRef<Detail>()
 const selected=shallowRef<Detail>()
 const edge=ref<Edge>()
@@ -17,7 +17,7 @@ const expanded=shallowRef(new Map<number,Detail>())
 const filter=ref('')
 const relation=ref('')
 const layout=ref('radial')
-const limit=ref(home?12:20)
+const limit=ref(20)
 const depth=ref(1)
 let revision=0
 const relations=computed(()=>[...new Set(root.value?.edges.map(e=>e.name))])
@@ -62,10 +62,10 @@ async function load() {
 }
 onMounted(load)
 function submit(q:string,type:string){
-  if(home || type) router.push({path:'/search',query:{q,type}})
+  if(type) router.push({path:'/search',query:{q,type}})
   else if(q) router.push({path:'/graph',query:{q}})
 }
-function pick(n:NodeInfo){router.push(home?'/entity/'+n.id:'/graph?id='+n.id)}
+function pick(n:NodeInfo){router.push('/graph?id='+n.id)}
 async function select(id:number){
   const token=++revision
   edge.value=undefined
@@ -112,7 +112,7 @@ function reset(){
 </script>
 
 <template>
-  <section v-if="home" class="hero">
+  <section class="hero">
     <Molecules/>
     <div class="hero-body">
       <h1>探索<span>医学知识图谱</span></h1>
@@ -122,13 +122,11 @@ function reset(){
     </div>
   </section>
   <main class="wrap explore">
-    <div v-if="!home" class="page-heading"><h1>图谱探索</h1><Lookup placeholder="搜索中心实体…" @submit="submit" @pick="pick"/></div>
     <div class="section-title between">
-      <h2><Network/>{{ home?'知识图谱探索':root?.entity.name || '关联网络' }}</h2>
-      <RouterLink v-if="home" to="/graph" class="text-link">进入完整图谱 <ArrowRight :size="17"/></RouterLink>
-      <button v-else @click="reset"><RefreshCw :size="15"/> 重置</button>
+      <h2><Network/>{{ root?.entity.name || '知识图谱探索' }}</h2>
+      <button @click="reset"><RefreshCw :size="15"/> 重置</button>
     </div>
-    <div v-if="!home" class="controls">
+    <div class="controls">
       <label>类型<select v-model="filter"><option value="">全部实体</option><option v-for="(v,k) in stats.types" :key="k" :value="k">{{v}}</option></select></label>
       <label>关系<select v-model="relation"><option value="">全部关系</option><option v-for="r in relations" :key="r">{{r}}</option></select></label>
       <label>层数<select v-model.number="depth" @change="changeDepth"><option v-for="i in 3" :key="i">{{i}}</option></select></label>
@@ -162,7 +160,7 @@ function reset(){
     <div class="footnote between" v-if="root"><span><MousePointer2 :size="14"/> 单击查看详情，双击展开或收起，滚轮缩放</span>
       <span>{{graph.nodes.length}} 个节点 · {{graph.edges.length}} 条关系</span>
     </div>
-    <div class="totals" v-if="home && stats.nodes"><span>实体 <b>{{stats.nodes.toLocaleString()}}</b></span>
+    <div class="totals" v-if="stats.nodes"><span>实体 <b>{{stats.nodes.toLocaleString()}}</b></span>
       <span>关系 <b>{{stats.edges.toLocaleString()}}</b></span><span>类型 <b>{{Object.keys(stats.types).length}}</b></span>
     </div>
   </main>
