@@ -22,7 +22,7 @@ public class PortalAccountSecurity {
                 .exceptionHandling(errors -> errors.accessDeniedHandler((request, response, denied) -> response.setStatus(403)))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .csrf(config -> config.csrfTokenRepository(csrf))
-                .authorizeHttpRequests(auth -> auth.requestMatchers("/portal/auth/**", "/portal/me", "/portal/me/password").permitAll()
+                .authorizeHttpRequests(auth -> auth.requestMatchers("/portal/auth/**", "/portal/me", "/portal/me/password", "/portal/me/chat/**").permitAll()
                         .anyRequest().denyAll())
                 .build();
     }

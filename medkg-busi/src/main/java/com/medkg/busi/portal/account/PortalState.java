@@ -65,6 +65,13 @@ public class PortalState {
         }
     }
 
+    /** 注销后清理邮箱维度的临时限制，不影响其他用户。 */
+    public void clearAccountLimits(String key) {
+        String suffix = ":" + digest(key);
+        redis.delete(List.of("portal:limit:cooldown" + suffix, "portal:limit:mail-address" + suffix,
+                "portal:limit:login" + suffix, "portal:limit:reset" + suffix));
+    }
+
     /** 同一用途重发后只有最新验证码有效。 */
     public String issue(String purpose, String emailKey) {
         String name = "portal:code:" + purpose + ":" + digest(emailKey);

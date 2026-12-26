@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
-import { askQuestion } from './api'
-import { ArrowUp, ArrowUpRight, Activity, ClipboardList, HeartPulse, Orbit, SquarePen, RefreshCw, Sparkles, X } from 'lucide-vue-next'
+import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
+import { get, portalUserId, streamQuestion } from './api'
+import ChatHistory from './ChatHistory.vue'
+import MarkdownAnswer from './MarkdownAnswer.vue'
+import { ArrowUp, ArrowUpRight, Activity, ClipboardList, HeartPulse, Orbit, History, SquarePen, RefreshCw, Sparkles, X } from 'lucide-vue-next'
 
 const topics = [
   { title: '症状了解', icon: Activity, questions: ['咳嗽时，哪些情况需要就医？', '头晕和眩晕有什么区别？', '为什么换季时容易打喷嚏？'] },
@@ -23,42 +25,99 @@ const turns = ref<Turn[]>([])
 const active = computed(() => turns.value.length > 0)
 const thread = ref<HTMLElement>()
 
+const sidebar = ref<InstanceType<typeof ChatHistory>>()
+const revision = ref(0)
+const historyError = ref('')
+const loading = ref(false)
+const conversationId = ref<string>()
+let generation: AbortController | undefined
+
+// 切换账号时立即丢弃旧上下文，访客消息不会被写入登录账号。
+watch(portalUserId, () => {
+  generation?.abort()
+  generation = undefined
+  pending.value = false
+  historyError.value = ''
+  loading.value = false
+  turns.value = []
+  conversationId.value = undefined
+})
+onUnmounted(() => generation?.abort())
+
+async function openHistory(id: string) {
+  const owner = portalUserId.value
+  if (!owner || loading.value || pending.value) return
+  loading.value = true
+  historyError.value = ''
+  try {
+    const data = await get<Turn[]>('/me/chat/' + id, { owner: String(owner) })
+    if (owner !== portalUserId.value) return
+    conversationId.value = id
+    turns.value = data.map(turn => ({ ...turn, error: '' }))
+    sidebar.value?.close()
+    draft.value = ''
+    await nextTick()
+    if (thread.value) thread.value.scrollTop = thread.value.scrollHeight
+  } catch (e) {
+    if (owner === portalUserId.value) historyError.value = e instanceof Error ? e.message : '会话加载失败'
+  } finally {
+    if (owner === portalUserId.value) loading.value = false
+  }
+}
+
 function fillQuestion(question: string) {
   draft.value = question
   input.value?.focus()
 }
 
 async function newChat() {
-  if (pending.value) return
+  if (pending.value || loading.value) return
+  historyError.value = ''
   turns.value = []
+  conversationId.value = undefined
   await nextTick()
   fillQuestion('')
 }
 
-// 只在当前页面保留消息。每次调用仍然只发送本轮问题。
+// 发送时先展示问题，收到正文后逐块追加。
 function sendQuestion() {
   const question = draft.value.trim()
-  if (!question || pending.value) return
+  if (!question || pending.value || loading.value) return
   draft.value = ''
   turns.value.push({ question, answer: '', error: '' })
   requestAnswer(turns.value[turns.value.length - 1])
 }
 
 async function requestAnswer(turn: Turn) {
-  if (pending.value) return
+  if (pending.value || loading.value) return
   pending.value = true
   turn.error = ''
+  turn.answer = ''
+  const controller = new AbortController()
+  generation = controller
+  const owner = portalUserId.value
+  const complete = turns.value.slice(0, -1).filter(item => !item.error && item.answer)
+  const context = owner ? undefined : complete.slice(-12).map(({ question, answer }) => ({ question, answer }))
   await nextTick()
-  // 发送时定位到新问题。长回答到达后保留阅读起点，避免跳到文末。
   if (thread.value) thread.value.scrollTop = thread.value.scrollHeight
   input.value?.focus({ preventScroll: true })
   try {
-    turn.answer = await askQuestion(turn.question)
+    const body = { question: turn.question, owner, conversationId: conversationId.value, count: complete.length, context }
+    const id = await streamQuestion(body, controller.signal, text => {
+      if (controller.signal.aborted) return
+      const area = thread.value
+      const follow = area && area.scrollHeight - area.scrollTop - area.clientHeight < 64
+      turn.answer += text
+      if (follow) nextTick(() => { area.scrollTop = area.scrollHeight })
+    })
+    if (!controller.signal.aborted && id) {
+      conversationId.value = id
+      revision.value++
+    }
   } catch (e) {
     turn.error = e instanceof Error ? e.message : '提问失败，请稍后再试'
-    if (e instanceof DOMException) turn.error = '等待回答超时，请稍后再试'
   } finally {
-    pending.value = false
+    if (generation === controller) pending.value = false
   }
 }
 
@@ -71,65 +130,74 @@ function handleEnter(event: KeyboardEvent) {
 
 <template>
   <main class="chat" :class="{ active }">
-    <svg v-if="!active" class="waves" viewBox="0 0 1440 440" preserveAspectRatio="none" aria-hidden="true">
-      <path v-for="i in 22" :key="i" :d="`M-10 ${80+i*8} C240 ${430-i*14} 300 100 720 250 S1190 ${-180+i*20} 1450 ${210-i*6}`"/>
-    </svg>
-    <div class="conversation">
-      <template v-if="active">
-        <div class="chat-bar between">
-          <h1><Orbit :size="23"/>医知 AI</h1>
-          <button :disabled="pending" @click="newChat"><SquarePen :size="16"/>新对话</button>
-        </div>
-        <div ref="thread" class="thread" role="log" aria-label="本次对话" tabindex="0">
-          <article v-for="(turn, index) in turns" :key="index">
-            <p class="question">{{ turn.question }}</p>
-            <div class="assistant">
-              <span class="avatar" aria-hidden="true"><Orbit :size="21"/></span>
-              <div>
-                <strong>医知 AI</strong>
-                <p v-if="turn.answer">{{ turn.answer }}</p>
-                <template v-else-if="turn.error">
-                  <p class="failure">{{ turn.error }}</p>
-                  <button v-if="index === turns.length - 1" class="retry" @click="requestAnswer(turn)"><RefreshCw :size="15"/>重新发送</button>
-                </template>
-                <p v-else class="waiting" role="status">正在生成回答…</p>
-              </div>
+    <ChatHistory v-if="portalUserId" :key="portalUserId" ref="sidebar" :owner="portalUserId" :current="conversationId"
+      :busy="pending || loading" :revision="revision" :error="historyError" @select="openHistory" @create="newChat"/>
+    <div class="chat-body">
+      <svg v-if="!active" class="waves" viewBox="0 0 1440 440" preserveAspectRatio="none" aria-hidden="true">
+        <path v-for="i in 22" :key="i" :d="`M-10 ${80+i*8} C240 ${430-i*14} 300 100 720 250 S1190 ${-180+i*20} 1450 ${210-i*6}`"/>
+      </svg>
+      <div class="conversation">
+        <template v-if="active">
+          <div class="chat-bar between">
+            <h1><Orbit :size="23"/>医知 AI</h1>
+            <div class="session-actions">
+              <button v-if="portalUserId" class="drawer-open" :disabled="pending" @click="sidebar?.open()"><History :size="16"/>历史对话</button>
+              <button :class="{ 'drawer-open': portalUserId }" :disabled="pending || loading" @click="newChat"><SquarePen :size="16"/>新对话</button>
             </div>
-          </article>
-        </div>
-      </template>
-      <template v-else>
-        <div class="emblem" aria-hidden="true"><Orbit :size="44"/><Sparkles :size="20"/></div>
-        <h1>你好，我是<span>医知 AI</span></h1>
-      </template>
-      <form @submit.prevent="sendQuestion">
-        <textarea ref="input" v-model="draft" :rows="active ? 1 : 3" maxlength="1000" aria-label="健康问题"
-          :placeholder="active ? '输入新的健康问题…' : '输入想要了解的医学知识'" @keydown.enter="handleEnter"></textarea>
-        <div class="actions">
-          <span><Sparkles :size="16"/>AI 健康问答</span>
-          <button v-if="draft" type="button" aria-label="清空输入" @click="fillQuestion('')"><X :size="18"/></button>
-          <button class="send" type="submit" aria-label="发送问题" :disabled="pending || !draft.trim()"><ArrowUp :size="23"/></button>
-        </div>
-      </form>
-      <template v-if="!active">
-        <div class="between">
-          <h2>你可以这样问</h2>
-          <button @click="batch = (batch + 1) % topics[0].questions.length"><RefreshCw :size="15"/>换一批</button>
-        </div>
-        <div class="examples">
-          <button v-for="topic in topics" :key="topic.title" :disabled="pending" @click="fillQuestion(topic.questions[batch])">
-            <span><component :is="topic.icon" :size="18"/>{{ topic.title }}</span>
-            {{ topic.questions[batch] }}<ArrowUpRight class="arrow" :size="17"/>
-          </button>
-        </div>
-      </template>
+          </div>
+          <div ref="thread" class="thread" role="log" aria-label="本次对话" tabindex="0">
+            <article v-for="(turn, index) in turns" :key="index">
+              <p class="question">{{ turn.question }}</p>
+              <div class="assistant">
+                <span class="avatar" aria-hidden="true"><Orbit :size="21"/></span>
+                <div>
+                  <strong>医知 AI</strong>
+                  <MarkdownAnswer v-if="turn.answer" :text="turn.answer"/>
+                  <template v-if="turn.error">
+                    <p class="failure">{{ turn.error }}</p>
+                    <button v-if="index === turns.length - 1" class="retry" @click="requestAnswer(turn)"><RefreshCw :size="15"/>重新发送</button>
+                  </template>
+                  <p v-else-if="!turn.answer" class="waiting" role="status">正在生成回答…</p>
+                </div>
+              </div>
+            </article>
+          </div>
+        </template>
+        <template v-else>
+          <div class="emblem" aria-hidden="true"><Orbit :size="44"/><Sparkles :size="20"/></div>
+          <h1>你好，我是<span>医知 AI</span></h1>
+        </template>
+        <form @submit.prevent="sendQuestion">
+          <textarea ref="input" v-model="draft" :rows="active ? 1 : 3" maxlength="1000" aria-label="健康问题"
+            :placeholder="active ? '输入新的健康问题…' : '输入想要了解的医学知识'" @keydown.enter="handleEnter"></textarea>
+          <div class="actions">
+            <span><Sparkles :size="16"/>AI 健康问答</span>
+            <button v-if="portalUserId && !active" type="button" class="history-link drawer-open" @click="sidebar?.open()"><History :size="16"/>历史对话</button>
+            <button v-if="draft" type="button" aria-label="清空输入" @click="fillQuestion('')"><X :size="18"/></button>
+            <button class="send" type="submit" aria-label="发送问题" :disabled="pending || loading || !draft.trim()"><ArrowUp :size="23"/></button>
+          </div>
+        </form>
+        <template v-if="!active">
+          <div class="between">
+            <h2>你可以这样问</h2>
+            <button @click="batch = (batch + 1) % topics[0].questions.length"><RefreshCw :size="15"/>换一批</button>
+          </div>
+          <div class="examples">
+            <button v-for="topic in topics" :key="topic.title" :disabled="pending" @click="fillQuestion(topic.questions[batch])">
+              <span><component :is="topic.icon" :size="18"/>{{ topic.title }}</span>
+              {{ topic.questions[batch] }}<ArrowUpRight class="arrow" :size="17"/>
+            </button>
+          </div>
+        </template>
+      </div>
     </div>
   </main>
 </template>
 
 <style scoped>
-.chat {
-  position: relative;
+.chat { display: flex; align-items: flex-start }
+.chat-body {
+  flex: 1; min-width: 0; position: relative;
   min-height: calc(100dvh - 75px);
   padding: clamp(48px, 10vh, 124px) 0 52px;
   background: radial-gradient(ellipse at 50% 0, #e3efff, transparent 60%), linear-gradient(#f0f8ff, #f7faff 75%);
@@ -191,14 +259,15 @@ textarea::placeholder { color: #8395ad }
 .examples button:nth-child(3) span { color: #078477 }
 .arrow { position: absolute; right: 15px; top: 20px; color: #90a5be }
 @media (max-width: 720px) {
-  .chat { padding: 34px 0; min-height: calc(100dvh - 102px) }
+  .chat-body { padding: 34px 0; min-height: calc(100dvh - 102px) }
   .examples { grid-template-columns: 1fr; gap: 9px }
   .examples button { padding: 12px 15px }
   .examples span { margin-bottom: 3px }
 }
 /* 导航栏按实际高度占位，只有对话记录独立滚动。 */
 :global(#app:has(> .chat.active)) { height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr) }
-.chat.active { padding: 0; min-height: 0; background: linear-gradient(#f6faff, #fff 26%) }
+.chat.active { min-height: 0 }
+.chat.active .chat-body { height: 100%; padding: 0; min-height: 0; background: linear-gradient(#f6faff, #fff 26%) }
 .active .conversation { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; height: 100%; width: min(800px, 92%) }
 .chat-bar { padding: 16px 0; border-bottom: 1px solid var(--line) }
 .chat-bar h1 { display: flex; align-items: center; gap: 9px; font-size: 18px }
@@ -221,5 +290,18 @@ textarea::placeholder { color: #8395ad }
   .chat-bar { padding: 4px 0 }
   .active .actions span { display: none }
   .active form { display: flex; align-items: center; padding: 6px 10px }
+}
+.session-actions { display: flex; gap: 8px }
+.history-link { color: var(--blue); font-size: 14px }
+.drawer-open { display: none }
+@media(max-width: 900px) {
+  .drawer-open { display: inline-flex }
+}
+@media(max-width: 460px) {
+  .session-actions { gap: 4px }
+  .chat-bar button { padding: 7px; font-size: 13px }
+  .chat-bar h1 { font-size: 15px; gap: 4px }
+  .actions { gap: 7px }
+  .actions span { padding: 6px; font-size: 12px }
 }
 </style>

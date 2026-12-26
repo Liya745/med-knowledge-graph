@@ -66,7 +66,7 @@ public class PortalAccountService {
         if (register && account != null || !register && (account == null || !account.enabled())) return;
         String recipient = register ? email.strip() : account.profile().email();
         // 绑定实际投递地址，不能用不同大小写的另一个收件地址完成注册。
-        String code = state.issue(purpose, recipient);
+        String code = state.issue(purpose, register ? recipient : resetIdentity(account));
         String action = register ? "注册账号" : "重置密码";
         mail.send(recipient, action + "验证码", "您正在" + action + "，验证码为 " + code + "，5 分钟内有效。请勿转发，如非本人操作请忽略。");
     }
@@ -132,6 +132,11 @@ public class PortalAccountService {
         return profile(token);
     }
 
+    /** 重置码绑定账号与会话版本，注销后重新注册同一个邮箱也不能沿用旧码。 */
+    private String resetIdentity(Account account) {
+        return account.profile().userId() + ":" + account.version();
+    }
+
     /** 找回密码只使用已登记的收件地址。 */
     public void reset(String email, String code, String password) {
         String key = normalize(email);
@@ -139,7 +144,7 @@ public class PortalAccountService {
         state.limit("reset", key, 10, 600);
         Account account = find(key);
         if (account == null || !account.enabled()) throw new ServiceException("验证码错误或已过期", 400);
-        state.verify("reset", account.profile().email(), code);
+        state.verify("reset", resetIdentity(account), code);
         replacePassword(account, password);
     }
 

@@ -80,7 +80,15 @@ interface SyncResult {
   errors: Record<string, string>
 }
 
-export type Resource = 'sources' | 'collectors' | 'batches' | 'items'
+export type Resource = 'sources' | 'collectors' | 'batches' | 'items' | 'users'
+
+export function setWebUser(id: number, enabled: boolean) {
+  return request({ url: '/collection/users/' + id + '/status', method: 'put', params: { enabled } })
+}
+
+export function removeWebUser(id: number) {
+  return request({ url: '/collection/users/' + id, method: 'delete' })
+}
 
 export function list<T>(resource: Resource, params: object): Promise<{ rows: T[], total: number }> {
   return request({ url: '/collection/' + resource, method: 'get', params })

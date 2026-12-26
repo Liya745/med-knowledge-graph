@@ -1,4 +1,4 @@
-import { reactive } from 'vue'
+import { reactive, ref } from 'vue'
 
 export interface NodeInfo { id:number; name:string; type:string; label:string; degree:number }
 export interface Edge { id:number; source:number; target:number; name:string }
@@ -24,23 +24,57 @@ export async function get<T>(path:string, params:Record<string,string> = {}):Pro
   const res = await fetch(url, {signal:AbortSignal.timeout(60000)})
   if (!res.ok) throw Error('知识库暂时无法连接，请检查后端服务')
   const json = await res.json()
+  if (json.code === 401 && path.startsWith('/me/chat')) window.dispatchEvent(new Event('portal-session-expired'))
   if (json.code !== 200) throw Error(json.msg || '查询失败')
   return json.data
 }
 
-// 单轮问答只提交当前问题，避免健康信息出现在 URL 和浏览器历史中。
-export async function askQuestion(question: string): Promise<string> {
-  const res = await fetch((import.meta.env.VITE_API_BASE || '/portal') + '/chat', {
+// 用户 ID 只用于识别页面上的账号变更，后端仍独立校验会话。
+export const portalUserId = ref<number>()
+export interface ChatTurn { question: string; answer: string }
+export interface Conversation { id: string; title: string; updatedAt: string }
+interface ChatRequest {
+  question: string
+  owner?: number
+  conversationId?: string
+  count: number
+  context?: ChatTurn[]
+}
+
+// 逐行解析流，网络分块可能截断中文字符，或在同一块内合并多条事件。
+export async function streamQuestion(body: ChatRequest, signal: AbortSignal, append: (text: string) => void) {
+  const csrf = await get<{token: string}>('/auth/csrf')
+  const res = await fetch((import.meta.env.VITE_API_BASE || '/portal') + '/me/chat/stream', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ question }),
-    signal: AbortSignal.timeout(60000)
+    headers: { 'Content-Type': 'application/json', 'X-XSRF-TOKEN': csrf.token },
+    body: JSON.stringify(body),
+    signal
   })
-  if (!res.ok) throw Error('问答服务暂时不可用')
-  const result = await res.json()
-  if (result.code !== 200) throw Error(result.msg || '提问失败，请稍后再试')
-  if (!result.data?.answer) throw Error('未收到有效回答')
-  return result.data.answer
+  if (!res.ok || !res.body) throw Error('问答服务暂时不可用，请刷新重试')
+  if (!res.headers.get('content-type')?.includes('application/x-ndjson')) {
+    const result = await res.json()
+    throw Error(result.msg || '提问失败，请稍后重试')
+  }
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader()
+  let buffer = ''
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) throw Error('回答中断，请重新发送')
+      const lines = (buffer + value).split('\n')
+      buffer = lines.pop() || ''
+      for (const line of lines) {
+        if (!line.trim()) continue
+        const event = JSON.parse(line)
+        if (event.code === 401) window.dispatchEvent(new Event('portal-session-expired'))
+        if (event.error) throw Error(event.error)
+        if (event.delta) append(event.delta)
+        if (event.done) return event.conversationId as string
+      }
+    }
+  } finally {
+    await reader.cancel().catch(() => {})
+  }
 }
 
 export const detail = (id:number) => get<Detail>('/entities/' + id)

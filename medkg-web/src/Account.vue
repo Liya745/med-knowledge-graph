@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { portalUserId } from './api'
 import { CircleUserRound, Orbit, X } from 'lucide-vue-next'
 
 interface Profile { userId: number; email: string; nickname: string }
@@ -10,6 +11,7 @@ const emit = defineEmits<{ clearPrivateData: [] }>()
 const base = import.meta.env.VITE_API_BASE || '/portal'
 const dialog = ref<HTMLDialogElement>()
 const user = ref<Profile>()
+watch(user, value => { portalUserId.value = value?.userId }, { flush: 'sync' })
 const mode = ref<Mode>('login')
 const email = ref('')
 const password = ref('')
@@ -141,9 +143,11 @@ function logout() {
 
 onMounted(() => {
   restore()
+  window.addEventListener('portal-session-expired', clearSession)
   window.addEventListener('focus', restore)
 })
 onUnmounted(() => {
+  window.removeEventListener('portal-session-expired', clearSession)
   window.clearInterval(timer)
   window.removeEventListener('focus', restore)
 })
